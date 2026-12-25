@@ -35,6 +35,28 @@
    to us. `.app-main`'s bottom padding is widened to match (admin.css's phone block). */
 .dock {
   inset-block-end: max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));
+  /* Centered by margins, not by upstream's "start at 50%, shift back by half". That shift always goes
+     left, so in right-to-left it pushed the dock off the screen, and starting at 50% left it only half
+     a phone's width, which folded eight buttons into three rows. */
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
+  transform: none;
+}
+/* The same shift, on the label and the dot above a button. */
+[dir='rtl'] .dock-pop,
+[dir='rtl'] .dock-dot {
+  left: 50%;
+  right: auto;
+}
+/* All eight tabs on one row, down to a 360px phone. */
+@media (max-width: 30rem) {
+  .dock {
+    gap: 0.1rem;
+  }
+  .dock-item {
+    width: 2.3rem;
+  }
 }
 
 
@@ -249,4 +271,119 @@ html[data-scrolling] .status-dot::after {
  */
 .btn--danger {
   color: var(--color-on-danger);
+}
+
+/* ── The wallpaper is as tall as the page ─────────────────────────────────────
+ *
+ * The ported `.scene` is fixed to the window. On a phone the window grows as the address bar slides
+ * away, and in a full-page capture it covers only the first screen, so a tall page (every Settings one)
+ * showed a hard edge with flat color under it. Now the gradient and pattern cover the whole page, and
+ * the light pools stay with the reader because they are sticky inside it. `clip`, not `hidden`: hidden
+ * makes a scroll container and sticky stops working. A photo wallpaper stays fixed (`scene--image`), or
+ * it would be stretched to the height of the page. Same recipe as OpenMasjidDonations.
+ */
+body {
+  position: relative;
+  height: auto;
+  min-height: 100%;
+}
+div.scene:not(.scene--image) {
+  position: absolute;
+  overflow: clip;
+}
+div.scene:not(.scene--image)::before {
+  display: block;
+  position: sticky;
+  inset: auto;
+  inset-block-start: -30vh;
+  height: 160vh;
+  margin-block: -30vh;
+  margin-inline: -30%;
+}
+
+/* ── Settings ─────────────────────────────────────────────────────────────────
+ * The list, the switches and the rows are OpenMasjidOS's own (app.css). These are the few things that
+ * differ here, kept out of the port so it can be re-synced.
+ */
+/* Below our top bar, which is sticky too. The platform's is not. */
+.settings-nav {
+  inset-block-start: 5rem;
+}
+/* The platform's items are links; ours are buttons, because there is no router here. */
+.settings-nav__item {
+  text-align: start;
+  cursor: pointer;
+}
+@media (max-width: 56rem) {
+  .settings-nav__item {
+    min-height: 2.75rem;
+    white-space: nowrap;
+  }
+}
+/* `.hint`'s faint ink is 2.4:1 in light. In Settings the hints ARE the explanation, so they get the
+   readable one. */
+.settings-pane .hint {
+  color: var(--color-ink-muted);
+}
+.settings-pane .panel-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* A heading with its one-line explanation right under it. */
+.settings-pane .panel-title:has(+ .panel-lead) {
+  margin-block-end: 0.3rem;
+}
+/* A note right under a row or a box needs air, or it reads as part of the line above. */
+.settings-pane :is(.setting-row, .inline-form) + .hint {
+  margin-block-start: 0.7rem;
+}
+.panel-lead {
+  margin: 0 0 0.6rem;
+  font-size: 0.88rem;
+  color: var(--color-ink-muted);
+}
+.setting-row__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* An "off" switch has to be visible against the panel in both themes. */
+.toggle {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--color-ink-faint);
+}
+.toggle.is-on {
+  box-shadow: none;
+}
+.toggle::after {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+/* One person or group, and the list of things they are told about. */
+.recipient {
+  margin-block-start: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-button);
+}
+.recipient__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.recipient__who {
+  flex: 1 1 11rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recipient__who strong {
+  display: block;
 }

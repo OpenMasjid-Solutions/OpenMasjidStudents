@@ -570,7 +570,7 @@ export async function buildFamilySheetHtml(
   /* Sized for ONE DOUBLE-SIDED LETTER SHEET: front is who + what, back is how. The margin and the type
      scale are set together — dropping either loosens the fit enough to push a third side. */
   @page { size: letter; margin: 0.5in; }
-  /* --teal is the masjid's own color (Settings → Appearance), defaulting to the original teal. Every
+  /* --teal is the masjid's own color (Settings → Your school), defaulting to the original teal. Every
      rule, heading and box on this sheet reads from it, so one setting re-colors the whole page.
      Validated as a hex literal before it gets here — this is interpolated into a style block. */
   :root { --ink:#1a1a1a; --teal:${accent}; --wash:${wash}; --line:#cbcbcb; --muted:#666; }

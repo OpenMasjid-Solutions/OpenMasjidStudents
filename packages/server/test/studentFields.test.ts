@@ -18,6 +18,8 @@
  * spelled wrong — so each negative test below asserts the POSITIVE case in the same breath: admin CAN
  * see the value, and the value is the one we wrote.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { freshApp, makeCtx } from './harness';
@@ -334,4 +336,13 @@ describe('office notes', () => {
     await admin.people.studentDelete({ studentId, force: true });
     expect(app.dbmod.db.select().from(studentNotes).all()).toEqual([]);
   });
+});
+
+/** i18next prints a missing key instead of failing, and Settings builds both of these at runtime. */
+it('has a name and a one-line explanation in Settings for every field', () => {
+  const en = JSON.parse(readFileSync(path.resolve(__dirname, '..', '..', 'web', 'src', 'lib', 'i18n', 'en.json'), 'utf8')) as { settings: { fieldHint: Record<string, string> }; record: { field: Record<string, string> } };
+  for (const { key } of fields.STUDENT_FIELDS) {
+    expect(en.record.field[key], `missing i18n key record.field.${key}`).toBeTruthy();
+    expect(en.settings.fieldHint[key], `missing i18n key settings.fieldHint.${key}`).toBeTruthy();
+  }
 });

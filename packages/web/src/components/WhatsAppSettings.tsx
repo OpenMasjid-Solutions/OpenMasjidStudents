@@ -18,6 +18,8 @@
  *   5. **Which events**, all starting off.
  *   6. **What was actually queued**, afterwards.
  *
+ * How many messages may go out an hour and a day is `WhatsAppLimits`, under Settings → Advanced.
+ *
  * "Queued" is not "sent", and the log now says which (0.51.0). The platform paces every message and
  * reports the outcome afterwards, so a row settles to Sent, Not sent or expired — on OpenMasjidOS
  * 0.51.1+. On anything older it stops at Queued, which is the honest answer: we handed it over and
@@ -27,6 +29,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, Send } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { AlertChoices, NumberBox, SaveNote, SwitchRow, Warn, useSave } from './SettingsUI';
 import { StudentPicker } from './StudentPicker';
 
 export function WhatsAppSettings() {
@@ -37,38 +40,38 @@ export function WhatsAppSettings() {
   const save = trpc.whatsapp.set.useMutation();
   const check = trpc.whatsapp.statusCheck.useMutation();
   const roster = trpc.people.studentOptions.useQuery();
-  const [msg, setMsg] = useState<string | null>(null);
+  /** One saver per panel, so what went wrong is said beside the thing that was pressed. */
+  const main = useSave();
+  const countries = useSave();
+  const pause = useSave();
+  const events = useSave();
 
-  async function patch(input: Parameters<typeof save.mutateAsync>[0]) {
-    setMsg(null);
-    try {
+  const patch = (at: typeof main, input: Parameters<typeof save.mutateAsync>[0]) =>
+    at.run(async () => {
       await save.mutateAsync(input);
-      await utils.whatsapp.get.invalidate();
-      await utils.whatsapp.audience.invalidate();
-    } catch (e) {
-      setMsg((e as Error).message);
-    }
-  }
+      await Promise.all([utils.whatsapp.get.invalidate(), utils.whatsapp.audience.invalidate()]);
+    });
 
-  async function recheck() {
-    setMsg(null);
-    await check.mutateAsync();
-    await utils.whatsapp.get.invalidate();
-    // Ask about wrongly-"sent" messages on the same press. An admin re-checking the gateway has almost
-    // always just re-linked the phone, which is exactly when a window is waiting to be found.
-    await suspectCheck.mutateAsync().catch(() => undefined);
-    await utils.whatsapp.suspect.invalidate();
-  }
+  const recheck = () =>
+    main.run(async () => {
+      await check.mutateAsync();
+      await utils.whatsapp.get.invalidate();
+      // Ask about wrongly-"sent" messages on the same press. An admin re-checking the gateway has almost
+      // always just re-linked the phone, which is exactly when a window is waiting to be found.
+      await suspectCheck.mutateAsync().catch(() => undefined);
+      await utils.whatsapp.suspect.invalidate();
+    });
 
   // ── Messages the platform admitted it was wrong about (platform 0.51.2) ────
   const suspect = trpc.whatsapp.suspect.useQuery();
   const suspectCheck = trpc.whatsapp.suspectCheck.useMutation();
   const ack = trpc.whatsapp.suspectAck.useMutation();
 
-  async function ackSuspect() {
-    await ack.mutateAsync();
-    await Promise.all([utils.whatsapp.suspect.invalidate(), utils.whatsapp.log.invalidate()]);
-  }
+  const ackSuspect = () =>
+    main.run(async () => {
+      await ack.mutateAsync();
+      await Promise.all([utils.whatsapp.suspect.invalidate(), utils.whatsapp.log.invalidate()]);
+    });
 
   // ── The country a number belongs to ────────────────────────────────────────
   // App-wide default plus a short list the office can pick from per person. Held as a draft so typing
@@ -78,49 +81,40 @@ export function WhatsAppSettings() {
 
   async function addCountry() {
     if (!countryOk || !cfg.data) return;
-    await patch({ countries: [...new Set([...cfg.data.countries, newCountry.trim()])] });
-    setNewCountry('');
+    if (await patch(countries, { countries: [...new Set([...cfg.data.countries, newCountry.trim()])] })) setNewCountry('');
   }
 
   async function removeCountry(code: string) {
     if (!cfg.data) return;
     // The default can't be removed — it is what every number with nothing more specific falls back to.
     if (code === cfg.data.defaultCountry) return;
-    await patch({ countries: cfg.data.countries.filter((c) => c !== code) });
+    await patch(countries, { countries: cfg.data.countries.filter((c) => c !== code) });
   }
 
   // Fixing a number whose country we guessed wrong. The same mutation the family screen uses, so
   // there is one place a guardian's country is written.
   const guardianUpdate = trpc.people.guardianUpdate.useMutation();
-  async function fixCountry(guardianId: string, country: string) {
-    setMsg(null);
-    try {
+  const fixCountry = (guardianId: string, country: string) =>
+    countries.run(async () => {
       await guardianUpdate.mutateAsync({ id: guardianId, phoneCountry: country });
       await utils.whatsapp.audience.invalidate();
-    } catch (e) {
-      setMsg((e as Error).message);
-    }
-  }
+    });
 
   const testSend = trpc.whatsapp.testSend.useMutation();
-  async function runTest() {
-    setMsg(null);
-    try {
+  const runTest = () =>
+    pause.run(async () => {
       // Reports BOTH channels: the test student governs the email pause too, so "the email went and
       // the WhatsApp did not" is a real and useful outcome rather than a failure.
       const r = await testSend.mutateAsync();
+      await utils.whatsapp.log.invalidate();
       // WHICH phone, said out loud. A household usually has two guardians and the test goes to
       // whichever one has a readable number — so an admin watching their own handset needs to be told
       // it was somebody else's, or they spend a day concluding the feature is broken.
       const to = r.whatsappTo && r.whatsapp === 'queued' ? ` ${t('settings.waTestTo', { name: r.whatsappTo.name, mask: r.whatsappTo.masked })}` : '';
-      setMsg(t('settings.waTestDone', { emailed: r.emailed, whatsapp: t(`settings.waTestWa_${r.whatsapp}`) }) + to);
-      await utils.whatsapp.log.invalidate();
-    } catch (e) {
-      setMsg((e as Error).message);
-    }
-  }
+      return t('settings.waTestDone', { emailed: r.emailed, whatsapp: t(`settings.waTestWa_${r.whatsapp}`) }) + to;
+    });
 
-  if (!cfg.data) return null;
+  if (!cfg.data) return <p className="muted">{t('common.loading')}</p>;
   const c = cfg.data;
   /** `ready` is the only state that sends. The other three each need different words from us, which is
    *  why the platform answers with one of exactly four and we key the sentence off it. */
@@ -128,267 +122,230 @@ export function WhatsAppSettings() {
   const canSend = !!c.status?.available;
 
   return (
-    <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
-      <div className="section-head">
-        <h2>{t('settings.wa')}</h2>
-        <span className="spacer" />
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => void recheck()} disabled={check.isPending}>
-          <RefreshCw size={14} style={{ marginInlineEnd: '0.3rem' }} />
-          {check.isPending ? t('settings.waChecking') : t('settings.waCheck')}
-        </button>
-      </div>
-      <p className="muted" style={{ fontSize: '0.88rem', marginBlockEnd: '0.75rem' }}>{t('settings.waHint')}</p>
-      {msg && <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>{msg}</div>}
+    <>
+      <section className="panel glass">
+        <h2 className="panel-title">
+          {t('settings.wa')}
+          <span className={`pill ${canSend ? 'pill--ok' : 'pill--warn'}`}>{canSend ? t('settings.waReady') : t('settings.waNotReady')}</span>
+          <button type="button" className="btn btn--ghost btn--sm" style={{ marginInlineStart: 'auto' }} onClick={() => void recheck()} disabled={main.busy}>
+            <RefreshCw size={14} aria-hidden="true" /> {check.isPending ? t('settings.waChecking') : t('settings.waCheck')}
+          </button>
+        </h2>
+        <p className="panel-lead">{t('settings.waHint')}</p>
 
-      {/*
-        MESSAGES WE WERE TOLD WERE SENT AND MAY NOT HAVE BEEN — first, above everything, whenever there
-        are any. A masjid's WhatsApp link can expire on its own, and until platform 0.51.2 nothing
-        noticed: messages were accepted, recorded as sent, and delivered nowhere for over a day.
+        {/*
+          MESSAGES WE WERE TOLD WERE SENT AND MAY NOT HAVE BEEN — first, above everything, whenever there
+          are any. A masjid's WhatsApp link can expire on its own, and until platform 0.51.2 nothing
+          noticed: messages were accepted, recorded as sent, and delivered nowhere for over a day.
 
-        It names the households with NO EMAIL ADDRESS separately because they are the only ones who
-        actually lost the notice — everyone else got it by email, which is the same argument that made a
-        hard send cap affordable (docs/WHATSAPP.md §2a). No resend button, deliberately: the reasoning is
-        in whatsapp/suspect.ts, and the short version is that we do not keep message bodies, so anything
-        we "resent" would be a different message wearing the same name.
-      */}
-      {suspect.data && suspect.data.total > 0 && (
-        <div className="notice notice--warn" style={{ marginBlockEnd: '0.75rem' }}>
-          <p style={{ margin: 0 }}><strong>{t('settings.waSuspect', { count: suspect.data.total })}</strong></p>
-          <p className="hint" style={{ marginBlockStart: '0.3rem' }}>{t('settings.waSuspectWhy')}</p>
-          {/* WHY, in the platform's own words (platform 0.51.1-dev.13). An office that knows the session had
-              expired knows what to check; a bare count sends them looking. An unrecognized cause falls back
-              to its own raw value rather than to a blank. */}
-          {suspect.data.windows[0]?.cause && (
-            <p className="hint" style={{ marginBlockStart: '0.2rem' }}>
-              {t('settings.waSuspectCause', {
-                cause: t(`settings.waSuspectCause_${suspect.data.windows[0].cause.replaceAll('-', '_')}`, { defaultValue: suspect.data.windows[0].cause }),
-              })}
-            </p>
-          )}
-          {suspect.data.byEvent.length > 0 && (
-            <p className="hint" style={{ marginBlockStart: '0.3rem' }}>
-              {t('settings.waSuspectAbout', { list: suspect.data.byEvent.map((e) => `${e.event} (${e.count})`).join(', ') })}
-            </p>
-          )}
-          {suspect.data.householdsWithoutEmail.length > 0 ? (
-            <>
-              <p className="hint" style={{ marginBlockStart: '0.4rem' }}>
-                <strong>{t('settings.waSuspectNoEmail', { count: suspect.data.householdsWithoutEmail.length })}</strong>
-              </p>
+          It names the households with NO EMAIL ADDRESS separately because they are the only ones who
+          actually lost the notice — everyone else got it by email, which is the same argument that made a
+          hard send cap affordable (docs/WHATSAPP.md §2a). No resend button, deliberately: the reasoning is
+          in whatsapp/suspect.ts, and the short version is that we do not keep message bodies, so anything
+          we "resent" would be a different message wearing the same name.
+        */}
+        {suspect.data && suspect.data.total > 0 && (
+          <div className="notice notice--warn" style={{ marginBlockEnd: '0.75rem' }}>
+            <p style={{ margin: 0 }}><strong>{t('settings.waSuspect', { count: suspect.data.total })}</strong></p>
+            <p className="hint" style={{ marginBlockStart: '0.3rem' }}>{t('settings.waSuspectWhy')}</p>
+            {/* WHY, in the platform's own words (platform 0.51.1-dev.13). An office that knows the session had
+                expired knows what to check; a bare count sends them looking. An unrecognized cause falls back
+                to its own raw value rather than to a blank. */}
+            {suspect.data.windows[0]?.cause && (
               <p className="hint" style={{ marginBlockStart: '0.2rem' }}>
-                {suspect.data.householdsWithoutEmail.map((h) => `${h.label} (${h.count})`).join(' · ')}
+                {t('settings.waSuspectCause', {
+                  cause: t(`settings.waSuspectCause_${suspect.data.windows[0].cause.replaceAll('-', '_')}`, { defaultValue: suspect.data.windows[0].cause }),
+                })}
               </p>
-            </>
-          ) : (
-            <p className="hint" style={{ marginBlockStart: '0.4rem' }}>{t('settings.waSuspectAllHadEmail')}</p>
-          )}
-          <div className="inline-form" style={{ paddingInline: 0, marginBlockStart: '0.4rem' }}>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => void ackSuspect()} disabled={ack.isPending}>
-              {t('settings.waSuspectAck')}
-            </button>
+            )}
+            {suspect.data.byEvent.length > 0 && (
+              <p className="hint" style={{ marginBlockStart: '0.3rem' }}>
+                {t('settings.waSuspectAbout', { list: suspect.data.byEvent.map((e) => `${t(`settings.waEv_${e.event}`, { defaultValue: e.event })} (${e.count})`).join(', ') })}
+              </p>
+            )}
+            {suspect.data.householdsWithoutEmail.length > 0 ? (
+              <>
+                <p className="hint" style={{ marginBlockStart: '0.4rem' }}>
+                  <strong>{t('settings.waSuspectNoEmail', { count: suspect.data.householdsWithoutEmail.length })}</strong>
+                </p>
+                <p className="hint" style={{ marginBlockStart: '0.2rem' }}>
+                  {suspect.data.householdsWithoutEmail.map((h) => `${h.label} (${h.count})`).join(' · ')}
+                </p>
+              </>
+            ) : (
+              <p className="hint" style={{ marginBlockStart: '0.4rem' }}>{t('settings.waSuspectAllHadEmail')}</p>
+            )}
+            <div className="inline-form" style={{ paddingInline: 0, marginBlockStart: '0.4rem' }}>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => void ackSuspect()} disabled={main.busy}>
+                {t('settings.waSuspectAck')}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
-
-      {/* 1. Can this server send? One sentence per reason — each needs a different thing done. */}
-      <p style={{ margin: '0 0 0.75rem' }}>
-        <span className={`chip ${canSend ? '' : 'is-muted'}`}>{canSend ? t('settings.waReady') : t('settings.waNotReady')}</span>
-        <span className="hint" style={{ display: 'block', marginBlockStart: '0.3rem' }}>{t(`settings.waReason_${reason}`)}</span>
-        {/* THE RAW SIGNAL, verbatim. A screen that says "not set up" while the gateway is plainly
-            working in OpenMasjidOS is unarguable-with, and prose cannot settle it — the HTTP status
-            and where the answer came from can. `platform` means the OS itself said this; `http` means
-            we inferred it from a status code; `local` means we never got as far as asking. */}
-        {!canSend && c.status && (
-          <span className="hint" style={{ display: 'block', marginBlockStart: '0.2rem', opacity: 0.75 }}>
-            {t('settings.waDiag', { source: c.status.source, reason: c.status.reason, status: c.status.httpStatus ?? '—' })}
-          </span>
         )}
-      </p>
 
-      {/* WHY NOTHING IS SENDING — the line this screen should always have had.
-          The global gates stop a message before any recipient is considered and write no log row (a
-          switch that is off would otherwise fill the trail every invoice run), so an office could
-          turn the feature on, take a real payment and get nothing at all with nothing anywhere saying
-          which gate did it. Now the gates report themselves, in the order they are applied. */}
-      {c.blockers.length > 0 && (
-        <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>
-          <strong>{t('settings.waBlocked')}</strong>
-          <ul style={{ margin: '0.35rem 0 0', paddingInlineStart: '1.1rem' }}>
-            {c.blockers.map((b) => <li key={b}>{t(`settings.waBlock_${b}`)}</li>)}
-          </ul>
-        </div>
-      )}
-      {c.blockers.length === 0 && c.pausedWithTest && <div className="notice" style={{ marginBlockEnd: '0.6rem' }}>{t('settings.waOnlyTest')}</div>}
+        {/* 1. Can this server send? One sentence per reason — each needs a different thing done. */}
+        <p className="hint" style={{ marginBlock: '0 0.75rem' }}>
+          {t(`settings.waReason_${reason}`)}
+          {/* THE RAW SIGNAL, verbatim. A screen that says "not set up" while the gateway is plainly
+              working in OpenMasjidOS is unarguable-with, and prose cannot settle it — the HTTP status
+              and where the answer came from can. `platform` means the OS itself said this; `http` means
+              we inferred it from a status code; `local` means we never got as far as asking. */}
+          {!canSend && c.status && <><br />{t('settings.waDiag', { source: c.status.source, reason: c.status.reason, status: c.status.httpStatus ?? '—' })}</>}
+        </p>
 
-      {/* 2. The risk, next to the switch — not in a document nobody opens. */}
-      <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>{t('settings.waRisk')}</div>
-      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', cursor: 'pointer' }}>
-        <input type="checkbox" style={{ marginBlockStart: '0.2rem' }} checked={c.enabled} onChange={() => void patch({ enabled: !c.enabled })} disabled={save.isPending || !c.fabric} />
-        <span>{t('settings.waEnable')}<br /><span className="hint">{t('settings.waEnableHint')}</span></span>
-      </label>
+        {/* WHY NOTHING IS SENDING — the line this screen should always have had.
+            The global gates stop a message before any recipient is considered and write no log row (a
+            switch that is off would otherwise fill the trail every invoice run), so an office could
+            turn the feature on, take a real payment and get nothing at all with nothing anywhere saying
+            which gate did it. Now the gates report themselves, in the order they are applied. */}
+        {c.blockers.length > 0 && (
+          <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>
+            <strong>{t('settings.waBlocked')}</strong>
+            <ul style={{ margin: '0.35rem 0 0', paddingInlineStart: '1.1rem' }}>
+              {c.blockers.map((b) => <li key={b}>{t(`settings.waBlock_${b}`)}</li>)}
+            </ul>
+          </div>
+        )}
+        {c.blockers.length === 0 && c.pausedWithTest && <div className="notice" style={{ marginBlockEnd: '0.6rem' }}>{t('settings.waOnlyTest')}</div>}
+
+        {/* 2. The risk, next to the switch — not in a document nobody opens. */}
+        <Warn title={t('settings.waRiskTitle')}>{t('settings.waRisk')}</Warn>
+        <SwitchRow title={t('settings.waEnable')} hint={t('settings.waEnableHint')} checked={c.enabled} onChange={(enabled) => void patch(main, { enabled })} disabled={main.busy || !c.fabric} />
+        <SaveNote note={main.note} />
+      </section>
 
       {c.enabled && (
         <>
-          {/* 3. Which countries a number can be in, and who that leaves reachable. */}
-          <h3 className="label" style={{ marginBlockStart: '1.1rem', marginBlockEnd: '0.4rem' }}>{t('settings.waCountries')}</h3>
-          <p className="hint" style={{ marginBlockEnd: '0.5rem' }}>{t('settings.waCountriesHint')}</p>
-          <div className="inline-form glass-inset" style={{ marginBlockStart: 0, alignItems: 'flex-end' }}>
-            <div className="field" style={{ flex: '0 1 8rem' }}>
-              <label className="label" htmlFor="wa-default">{t('settings.waDefaultCountry')}</label>
-              <select id="wa-default" className="input glass-inset" value={c.defaultCountry} onChange={(e) => void patch({ defaultCountry: e.target.value })} disabled={save.isPending}>
-                {c.countries.map((x) => <option key={x} value={x}>{x}</option>)}
-              </select>
+          <section className="panel glass">
+            {/* 3. Which countries a number can be in, and who that leaves reachable. */}
+            <h2 className="panel-title">{t('settings.waCountries')}</h2>
+            <p className="panel-lead">{t('settings.waCountriesHint')}</p>
+            <div className="inline-form glass-inset" style={{ marginBlockStart: 0 }}>
+              <div className="field" style={{ flex: '0 1 8rem' }}>
+                <label className="label" htmlFor="wa-default">{t('settings.waDefaultCountry')}</label>
+                <select id="wa-default" className="input glass-inset" value={c.defaultCountry} onChange={(e) => void patch(countries, { defaultCountry: e.target.value })} disabled={countries.busy}>
+                  {c.countries.map((x) => <option key={x} value={x}>{x}</option>)}
+                </select>
+              </div>
+              <div className="field" style={{ flex: '0 1 8rem' }}>
+                <label className="label" htmlFor="wa-add-country">{t('settings.waAddCountry')}</label>
+                <input id="wa-add-country" className="input glass-inset" value={newCountry} onChange={(e) => setNewCountry(e.target.value)} placeholder="+44" maxLength={5} />
+              </div>
+              <button type="button" className="btn btn--ghost" onClick={() => void addCountry()} disabled={!countryOk || countries.busy}>{t('common.add')}</button>
+              <div className="field" style={{ flexBasis: '100%' }}>
+                <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                  {c.countries.map((x) => (
+                    <span key={x} className={`chip ${x === c.defaultCountry ? 'is-accent' : ''}`}>
+                      {x}
+                      {x !== c.defaultCountry && (
+                        <button type="button" className="btn btn--ghost btn--sm" style={{ padding: '0 0.25rem' }} onClick={() => void removeCountry(x)} disabled={countries.busy} aria-label={`${t('common.remove')} ${x}`}>×</button>
+                      )}
+                    </span>
+                  ))}
+                </span>
+              </div>
             </div>
-            <div className="field" style={{ flex: '0 1 8rem' }}>
-              <label className="label" htmlFor="wa-add-country">{t('settings.waAddCountry')}</label>
-              <input id="wa-add-country" className="input glass-inset" value={newCountry} onChange={(e) => setNewCountry(e.target.value)} placeholder="+44" maxLength={5} />
-            </div>
-            <button type="button" className="btn btn--ghost" onClick={() => void addCountry()} disabled={!countryOk || save.isPending}>{t('common.add')}</button>
-            <div className="field" style={{ flexBasis: '100%' }}>
-              <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                {c.countries.map((x) => (
-                  <span key={x} className={`chip ${x === c.defaultCountry ? 'is-accent' : ''}`}>
-                    {x}
-                    {x !== c.defaultCountry && (
-                      <button type="button" className="btn btn--ghost btn--sm" style={{ padding: '0 0.25rem' }} onClick={() => void removeCountry(x)} aria-label={t('common.remove')}>×</button>
-                    )}
-                  </span>
-                ))}
-              </span>
-            </div>
-          </div>
 
-          {audience.data && (
-            <>
-              <p className="muted" style={{ fontSize: '0.9rem', marginBlock: '0.6rem' }}>
-                {t('settings.waAudience', {
-                  reachable: audience.data.reachable,
-                  guardians: audience.data.guardians,
-                  optedOut: audience.data.optedOut,
-                  noNumber: audience.data.noNumber,
-                })}
-              </p>
-              {audience.data.unreadableTotal > 0 && (
-                <>
-                  <p className="hint" style={{ marginBlockEnd: '0.4rem' }}>{t('settings.waUnreadable', { count: audience.data.unreadableTotal })}</p>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table className="data-table stack-phone">
-                      <thead>
-                        <tr>
-                          <th>{t('settings.waWho')}</th>
-                          <th>{t('settings.waNumber')}</th>
-                          <th>{t('settings.waCountry')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {audience.data.unreadable.map((g) => (
-                          <tr key={g.guardianId}>
-                            <td data-label={t('settings.waWho')}>{g.name}<br /><span className="hint">{g.label}</span></td>
-                            <td data-label={t('settings.waNumber')}><code style={{ fontSize: '0.82rem' }}>{g.phone}</code></td>
-                            <td data-label={t('settings.waCountry')}>
-                              {/* Almost always the fix: a number written the way its own country writes
-                                  it, filed under the wrong one. */}
-                              <select
-                                className="input glass-inset"
-                                style={{ width: 'auto', minWidth: '6rem', padding: '0.2rem 0.35rem' }}
-                                value={g.country ?? ''}
-                                onChange={(e) => void fixCountry(g.guardianId, e.target.value)}
-                                disabled={guardianUpdate.isPending}
-                                aria-label={t('settings.waCountry')}
-                              >
-                                <option value="">{t('settings.waCountryDefault', { code: audience.data!.defaultCountry })}</option>
-                                {audience.data!.countries.map((x) => <option key={x} value={x}>{x}</option>)}
-                              </select>
-                            </td>
+            {audience.data && (
+              <>
+                <p className="muted" style={{ fontSize: '0.9rem', marginBlock: '0.6rem' }}>
+                  {t('settings.waAudience', {
+                    reachable: audience.data.reachable,
+                    guardians: audience.data.guardians,
+                    optedOut: audience.data.optedOut,
+                    noNumber: audience.data.noNumber,
+                  })}
+                </p>
+                {audience.data.unreadableTotal > 0 && (
+                  <>
+                    <p className="hint" style={{ marginBlockEnd: '0.4rem' }}>{t('settings.waUnreadable', { count: audience.data.unreadableTotal })}</p>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table className="data-table stack-phone">
+                        <thead>
+                          <tr>
+                            <th>{t('settings.waWho')}</th>
+                            <th>{t('settings.waNumber')}</th>
+                            <th>{t('settings.waCountry')}</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </>
-          )}
+                        </thead>
+                        <tbody>
+                          {audience.data.unreadable.map((g) => (
+                            <tr key={g.guardianId}>
+                              <td data-label={t('settings.waWho')}>{g.name}<br /><span className="hint">{g.label}</span></td>
+                              <td data-label={t('settings.waNumber')}><code style={{ fontSize: '0.82rem' }}>{g.phone}</code></td>
+                              <td data-label={t('settings.waCountry')}>
+                                {/* Almost always the fix: a number written the way its own country writes
+                                    it, filed under the wrong one. */}
+                                <select
+                                  className="input glass-inset"
+                                  style={{ width: 'auto', minWidth: '6rem', padding: '0.2rem 0.35rem' }}
+                                  value={g.country ?? ''}
+                                  onChange={(e) => void fixCountry(g.guardianId, e.target.value)}
+                                  disabled={countries.busy}
+                                  aria-label={t('settings.waCountry')}
+                                >
+                                  <option value="">{t('settings.waCountryDefault', { code: audience.data!.defaultCountry })}</option>
+                                  {audience.data!.countries.map((x) => <option key={x} value={x}>{x}</option>)}
+                                </select>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+
+            <SaveNote note={countries.note} />
+          </section>
 
           {/* 4. The pause, and the one household that gets through it. */}
-          <h3 className="label" style={{ marginBlockStart: '1.1rem', marginBlockEnd: '0.4rem' }}>{t('settings.waParents')}</h3>
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', cursor: 'pointer', marginBlockEnd: '0.6rem' }}>
-            <input type="checkbox" style={{ marginBlockStart: '0.2rem' }} checked={c.paused} onChange={() => void patch({ paused: !c.paused })} disabled={save.isPending} />
-            <span>{t('settings.waPause')}<br /><span className="hint">{t('settings.waPauseHint')}</span></span>
-          </label>
-          {c.paused && <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>{t('settings.waPausedNotice')}</div>}
+          <section className="panel glass">
+            <h2 className="panel-title">{t('settings.waParents')}</h2>
+            {c.paused && <Warn title={t('settings.waPausedNotice')} />}
+            <SwitchRow title={t('settings.waPause')} hint={t('settings.waPauseHint')} checked={c.paused} onChange={(paused) => void patch(pause, { paused })} disabled={pause.busy} />
 
-          {/* No `align-items` override here any more. It was compensating for a CSS bug, not expressing a
-              layout: `.inline-form .field` was handing StudentPicker's own nested field a 12rem flex-basis
-              that a column parent read as a HEIGHT, so bottom-aligning was the only way to get the button
-              anywhere near the control. Fixed in admin.css — the row now aligns like every other one. */}
-          <div className="inline-form glass-inset">
-            <div className="field" style={{ flex: '1 1 16rem' }}>
-              <StudentPicker
-                students={roster.data ?? []}
-                value={c.testStudentId}
-                onChange={(id) => void patch({ testStudentId: id })}
-                label={t('settings.waTestStudent')}
-                placeholder={t('settings.waTestStudentPick')}
-              />
-              <span className="hint">{t('settings.waTestStudentHint')}</span>
+            {/* No `align-items` override here any more. It was compensating for a CSS bug, not expressing a
+                layout: `.inline-form .field` was handing StudentPicker's own nested field a 12rem flex-basis
+                that a column parent read as a HEIGHT, so bottom-aligning was the only way to get the button
+                anywhere near the control. Fixed in admin.css — the row now aligns like every other one. */}
+            <div className="inline-form glass-inset">
+              <div className="field" style={{ flex: '1 1 16rem' }}>
+                <StudentPicker
+                  students={roster.data ?? []}
+                  value={c.testStudentId}
+                  onChange={(id) => void patch(pause, { testStudentId: id })}
+                  label={t('settings.waTestStudent')}
+                  placeholder={t('settings.waTestStudentPick')}
+                />
+                <span className="hint">{t('settings.waTestStudentHint')}</span>
+              </div>
+              {/* Enabled as soon as there is a test student. It no longer waits on the WhatsApp gateway:
+                  the test student governs the EMAIL pause too, so an office setting this up before OpenWA
+                  exists on the server can still prove the exception works. */}
+              <button type="button" className="btn btn--ghost" onClick={() => void runTest()} disabled={pause.busy || !c.testStudentId}>
+                <Send size={14} style={{ marginInlineEnd: '0.3rem' }} />
+                {testSend.isPending ? t('settings.waTesting') : t('settings.waSendTest')}
+              </button>
             </div>
-            {/* Enabled as soon as there is a test student. It no longer waits on the WhatsApp gateway:
-                the test student governs the EMAIL pause too, so an office setting this up before OpenWA
-                exists on the server can still prove the exception works. */}
-            <button type="button" className="btn btn--ghost" onClick={() => void runTest()} disabled={testSend.isPending || !c.testStudentId}>
-              <Send size={14} style={{ marginInlineEnd: '0.3rem' }} />
-              {testSend.isPending ? t('settings.waTesting') : t('settings.waSendTest')}
-            </button>
-          </div>
-          {/* A test student that no longer resolves is the silent failure this line exists to stop:
-              the household is set, the pause is on, and nothing gets through. */}
-          {c.testStudentId && !c.testFamilyId && <p className="form-error">{t('settings.waTestStudentGone')}</p>}
+            {/* A test student that no longer resolves is the silent failure this line exists to stop:
+                the household is set, the pause is on, and nothing gets through. */}
+            {c.testStudentId && !c.testFamilyId && <p className="form-error">{t('settings.waTestStudentGone')}</p>}
 
-          {/* HOW MANY, which became this app's problem in 0.51.0-dev.5: the platform stopped capping
-              anything, and an invoice run messages every household. Placed BEFORE the event switches
-              on purpose — it is the sentence that should be read before turning on `invoice-ready`
-              for a roster of two hundred. */}
-          <h3 className="label" style={{ marginBlockStart: '1.1rem', marginBlockEnd: '0.4rem' }}>{t('settings.waCaps')}</h3>
-          <p className="hint" style={{ marginBlockEnd: '0.5rem' }}>{t('settings.waCapsHint')}</p>
-          <div className="inline-form glass-inset">
-            <div className="field" style={{ flex: '0 1 8rem' }}>
-              <label className="label" htmlFor="wa-cap-hour">{t('settings.waCapHour')}</label>
-              <input
-                id="wa-cap-hour"
-                className="input glass-inset"
-                type="number"
-                min={1}
-                max={200}
-                value={c.cap.hourly}
-                onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 1) void patch({ hourlyCap: n }); }}
-              />
-            </div>
-            <div className="field" style={{ flex: '0 1 8rem' }}>
-              <label className="label" htmlFor="wa-cap-day">{t('settings.waCapDay')}</label>
-              <input
-                id="wa-cap-day"
-                className="input glass-inset"
-                type="number"
-                min={1}
-                max={1000}
-                value={c.cap.daily}
-                onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 1) void patch({ dailyCap: n }); }}
-              />
-            </div>
-            {/* What is actually left, so the limit is a live figure rather than a policy. */}
-            <p className="hint" style={{ alignSelf: 'end', margin: 0 }}>{t('settings.waCapUsed', { ...c.cap })}</p>
-          </div>
+            <SaveNote note={pause.note} />
+          </section>
 
           {/* 5. Which messages. All off until somebody says otherwise. */}
-          <h3 className="label" style={{ marginBlockStart: '1.1rem', marginBlockEnd: '0.4rem' }}>{t('settings.waEvents')}</h3>
-          <p className="hint" style={{ marginBlockEnd: '0.5rem' }}>{t('settings.waEventsHint')}</p>
-          {c.parentEvents.map((e) => (
-            <label key={e} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', cursor: 'pointer', marginBlockEnd: '0.4rem' }}>
-              <input type="checkbox" style={{ marginBlockStart: '0.2rem' }} checked={!!c.events[e]} onChange={() => void patch({ event: { id: e, on: !c.events[e] } })} disabled={save.isPending} />
-              <span>{t(`settings.waEv_${e}`)}<br /><span className="hint">{t(`settings.waEvHint_${e}`)}</span></span>
-            </label>
-          ))}
+          <section className="panel glass">
+            <h2 className="panel-title">{t('settings.waEvents')}</h2>
+            <p className="panel-lead">{t('settings.waEventsHint')}</p>
+            {c.parentEvents.map((e) => (
+              <SwitchRow key={e} title={t(`settings.waEv_${e}`)} hint={t(`settings.waEvHint_${e}`)} checked={!!c.events[e]} onChange={(on) => void patch(events, { event: { id: e, on } })} disabled={events.busy} />
+            ))}
+            <SaveNote note={events.note} />
+          </section>
 
           <MessageWording />
           <Groups />
@@ -396,6 +353,46 @@ export function WhatsAppSettings() {
           <QueueLog />
         </>
       )}
+    </>
+  );
+}
+
+/**
+ * HOW MANY, which became this app's problem in 0.51.0-dev.5: the platform stopped capping anything, and
+ * an invoice run messages every household. Under Settings → Advanced, because the shipped figures are
+ * right for nearly everybody and the wrong one costs a masjid its number.
+ */
+export function WhatsAppLimits() {
+  const { t } = useTranslation();
+  const utils = trpc.useUtils();
+  const c = trpc.whatsapp.get.useQuery().data;
+  const set = trpc.whatsapp.set.useMutation();
+  const save = useSave();
+  if (!c?.enabled) return null;
+
+  const patch = (input: { hourlyCap?: number; dailyCap?: number }) =>
+    save.run(async () => {
+      await set.mutateAsync(input);
+      await utils.whatsapp.get.invalidate();
+    });
+
+  return (
+    <section className="panel glass">
+      <h2 className="panel-title">{t('settings.waCaps')}</h2>
+      <Warn title={t('settings.waCapsWarn')}>{t('settings.waCapsHint')}</Warn>
+      <div className="inline-form glass-inset">
+        <div className="field">
+          <label className="label" htmlFor="wa-cap-hour">{t('settings.waCapHour')}</label>
+          <NumberBox id="wa-cap-hour" min={1} max={200} saved={c.cap.hourly} onSave={(hourlyCap) => void patch({ hourlyCap })} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="wa-cap-day">{t('settings.waCapDay')}</label>
+          <NumberBox id="wa-cap-day" min={1} max={1000} saved={c.cap.daily} onSave={(dailyCap) => void patch({ dailyCap })} />
+        </div>
+      </div>
+      {/* What is actually left, so the limit is a live figure rather than a policy. */}
+      <p className="hint">{t('settings.waCapUsed', { ...c.cap })}</p>
+      <SaveNote note={save.note} />
     </section>
   );
 }
@@ -420,6 +417,7 @@ function MessageWording() {
   const utils = trpc.useUtils();
   const q = trpc.whatsapp.textsGet.useQuery();
   const save = trpc.whatsapp.textsSet.useMutation();
+  const saver = useSave();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const dirty = Object.keys(draft).length > 0;
@@ -431,21 +429,23 @@ function MessageWording() {
   // put our sentence back (the server treats '' as "use the default").
   const boxValue = (k: TextKey) => draft[k] ?? d.overrides[k] ?? d.defaults[k] ?? '';
 
-  async function persist(boxes: { key: TextKey; text: string }[], reset = false) {
-    await save.mutateAsync(reset ? { reset: true } : { boxes });
-    await utils.whatsapp.textsGet.invalidate();
-    setDraft({});
-  }
+  const persist = (boxes: { key: TextKey; text: string }[], reset = false) =>
+    saver.run(async () => {
+      await save.mutateAsync(reset ? { reset: true } : { boxes });
+      await utils.whatsapp.textsGet.invalidate();
+      setDraft({});
+      return t('settings.saved');
+    });
 
   return (
-    <>
-      <h3 className="label" style={{ marginBlockStart: '1.1rem', marginBlockEnd: '0.4rem' }}>
+    <section className="panel glass">
+      <h2 className="panel-title">
         {t('settings.waWording')}
-        <button type="button" className="btn btn--ghost btn--sm" style={{ marginInlineStart: '0.5rem' }} onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="btn btn--ghost btn--sm" style={{ marginInlineStart: 'auto' }} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? t('common.close') : t('settings.waWordingEdit')}
         </button>
-      </h3>
-      <p className="hint">{t('settings.waWordingHint')}</p>
+      </h2>
+      <p className="panel-lead">{t('settings.waWordingHint')}</p>
 
       {open && (
         <>
@@ -490,20 +490,21 @@ function MessageWording() {
               type="button"
               className="btn btn--primary"
               onClick={() => void persist(Object.entries(draft).map(([key, text]) => ({ key: key as TextKey, text })))}
-              disabled={!dirty || save.isPending}
+              disabled={!dirty || saver.busy}
             >
               {t('common.save')}
             </button>
             {dirty && <button type="button" className="btn btn--ghost" onClick={() => setDraft({})}>{t('common.cancel')}</button>}
             <span className="spacer" />
-            <button type="button" className="btn btn--ghost" onClick={() => void persist([], true)} disabled={save.isPending}>
-              {t('settings.sheetTextReset')}
+            <button type="button" className="btn btn--ghost" onClick={() => void persist([], true)} disabled={saver.busy}>
+              {t('settings.resetWording')}
             </button>
           </div>
           <p className="hint">{t('settings.waWordingClearHint')}</p>
         </>
       )}
-    </>
+      <SaveNote note={saver.note} />
+    </section>
   );
 }
 
@@ -511,7 +512,7 @@ function MessageWording() {
  * Staff alerts to a WhatsApp group (0.50.0) — a masjid's finance group getting every payment alert.
  *
  * A GROUP IS A STAFF CHANNEL, not a way to reach parents. The events are the same ones a staff account
- * can subscribe to, laid out as the same matrix the email-alert list uses, because it is the same
+ * can subscribe to, laid out as the same list the email alerts use, because it is the same
  * decision: who hears about what. There is deliberately no composer — nothing free-typed can be sent
  * to a group, and no parent event can reach one at all.
  *
@@ -533,7 +534,7 @@ function Groups() {
   const save = trpc.whatsapp.groupSet.useMutation();
   const test = trpc.whatsapp.groupTest.useMutation();
   const forget = trpc.whatsapp.groupForget.useMutation();
-  const [note, setNote] = useState<string | null>(null);
+  const saver = useSave();
 
   if (!q.data) return null;
   const d = q.data;
@@ -541,42 +542,30 @@ function Groups() {
   if (d.reachable && d.groups.length === 0 && d.stale.length === 0) return null;
   type Group = (typeof d.groups)[number];
 
-  async function set(g: Group, patch: { events?: Group['events']; detail?: boolean }) {
-    setNote(null);
-    try {
+  const set = (g: Group, patch: { events?: Group['events']; detail?: boolean }) =>
+    saver.run(async () => {
       await save.mutateAsync({ groupId: g.id, events: patch.events ?? g.events, detail: patch.detail ?? g.detail });
       await utils.whatsapp.groups.invalidate();
-    } catch (e) {
-      setNote((e as Error).message);
-    }
-  }
+    });
 
-  async function runTest(g: Group) {
-    setNote(null);
-    try {
+  const runTest = (g: Group) =>
+    saver.run(async () => {
       await test.mutateAsync({ groupId: g.id });
-      setNote(t('settings.waGroupTestQueued', { group: g.label }));
       await utils.whatsapp.log.invalidate();
-    } catch (e) {
-      setNote((e as Error).message);
-    }
-  }
+      return t('settings.waGroupTestQueued', { group: g.label });
+    });
 
-  async function runForget(id: string) {
-    setNote(null);
-    try {
+  const runForget = (id: string) =>
+    saver.run(async () => {
       await forget.mutateAsync({ groupId: id });
       await utils.whatsapp.groups.invalidate();
-    } catch (e) {
-      setNote((e as Error).message);
-    }
-  }
+    });
 
   return (
-    <>
-      <h3 className="label" style={{ marginBlockStart: '1.1rem', marginBlockEnd: '0.4rem' }}>{t('settings.waGroups')}</h3>
-      <p className="hint" style={{ marginBlockEnd: '0.5rem' }}>{t('settings.waGroupsHint')}</p>
-      {note && <div className="notice" style={{ marginBlockEnd: '0.6rem' }}>{note}</div>}
+    <section className="panel glass">
+      <h2 className="panel-title">{t('settings.waGroups')}</h2>
+      <p className="panel-lead">{t('settings.waGroupsHint')}</p>
+      <Warn title={t('settings.waGroupsParentsTitle')}>{t('settings.waGroupsParentsHint')}</Warn>
 
       {/* Not the same as "you have no groups", and the admin's next move differs: wait, or go look. */}
       {!d.reachable && <div className="notice" style={{ marginBlockEnd: '0.6rem' }}>{t('settings.waGroupsUnreachable')}</div>}
@@ -586,42 +575,27 @@ function Groups() {
           arrived on Thursday, behind Sunday's receipts" — which looks like nothing at all. */}
       {d.groups.length > 0 && <p className="hint" style={{ marginBlockEnd: '0.5rem' }}>{t('settings.waGroupsBudget')}</p>}
 
-      {d.groups.length > 0 && (
-      <div style={{ overflowX: 'auto' }}>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>{t('settings.waGroupWhich')}</th>
-              {d.events.map((e) => <th key={e} style={{ fontSize: '0.72rem', whiteSpace: 'normal', minWidth: '5.5rem' }}>{t(`settings.ev_${e}`)}</th>)}
-              <th className="actions" />
-            </tr>
-          </thead>
-          <tbody>
-            {d.groups.map((g) => (
-              <tr key={g.id}>
-                <td>{g.label}</td>
-                {d.events.map((e) => (
-                  <td key={e} style={{ textAlign: 'center' }}>
-                    <input
-                      type="checkbox"
-                      aria-label={`${g.label} — ${t(`settings.ev_${e}`)}`}
-                      checked={g.events.includes(e)}
-                      disabled={save.isPending}
-                      onChange={(ev) => void set(g, { events: ev.target.checked ? [...g.events, e] : g.events.filter((x) => x !== e) })}
-                    />
-                  </td>
-                ))}
-                <td className="actions">
-                  <button type="button" className="btn btn--ghost btn--sm" title={t('settings.waGroupTest')} onClick={() => void runTest(g)} disabled={test.isPending || !d.ready}>
-                    <Send size={14} />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      )}
+      {d.groups.map((g) => (
+        <div className="recipient glass-inset" key={g.id}>
+          <div className="recipient__head">
+            <div className="recipient__who"><strong>{g.label}</strong></div>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => void runTest(g)} disabled={saver.busy || !d.ready}>
+              <Send size={14} aria-hidden="true" /> {t('settings.waSendTest')}
+            </button>
+          </div>
+          {/* The consequence, per group, next to the switch that causes it. */}
+          <SwitchRow
+            title={t('settings.waGroupDetail')}
+            label={`${g.label} — ${t('settings.waGroupDetail')}`}
+            hint={g.detail ? t('settings.waGroupDetailOn') : t('settings.waGroupDetailOff')}
+            checked={g.detail}
+            disabled={saver.busy}
+            onChange={(detail) => void set(g, { detail })}
+          />
+          <AlertChoices who={g.label} events={d.events} chosen={g.events} disabled={saver.busy} onChange={(next) => void set(g, { events: next })} />
+        </div>
+      ))}
+      <SaveNote note={saver.note} />
 
       {/* A group we still hold settings for that OpenMasjidOS no longer offers. Shown rather than
           deleted: withdrawing approval must not silently wipe what an admin ticked, and a five-minute
@@ -640,7 +614,7 @@ function Groups() {
                   what: g.detail ? t('settings.waGroupsStaleDetailed') : t('settings.waGroupsStaleBrief'),
                 })}
               </span>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => void runForget(g.id)} disabled={forget.isPending}>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => void runForget(g.id)} disabled={saver.busy}>
                 {t('settings.waGroupsForget')}
               </button>
             </div>
@@ -648,19 +622,7 @@ function Groups() {
         </div>
       )}
 
-      {/* The consequence, per group, next to the switch that causes it. */}
-      {d.groups.map((g) => (
-        <label key={`d-${g.id}`} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', cursor: 'pointer', marginBlockStart: '0.5rem' }}>
-          <input type="checkbox" style={{ marginBlockStart: '0.2rem' }} checked={g.detail} disabled={save.isPending} onChange={() => void set(g, { detail: !g.detail })} />
-          <span>
-            {t('settings.waGroupDetail', { group: g.label })}
-            <br />
-            <span className="hint">{g.detail ? t('settings.waGroupDetailOn') : t('settings.waGroupDetailOff')}</span>
-          </span>
-        </label>
-      ))}
-      <p className="hint" style={{ marginBlockStart: '0.5rem' }}>{t('settings.waGroupsParentsHint')}</p>
-    </>
+    </section>
   );
 }
 
@@ -681,7 +643,7 @@ function EmailRequest() {
   const send = trpc.whatsapp.emailRequestSend.useMutation();
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const saver = useSave();
 
   if (!q.data) return null;
   const d = q.data;
@@ -689,29 +651,25 @@ function EmailRequest() {
   // the shipped sentence back (the server treats '' as "use the default").
   const text = draft ?? (d.template || d.fallback);
 
-  async function run() {
-    setNote(null);
+  function run() {
     const first = d.preview[0];
     if (!window.confirm(t('settings.waEmailReqConfirm', { count: Math.min(d.sendable, d.batchSize), sample: first ? first.text : '' }))) return;
-    try {
+    void saver.run(async () => {
       const r = await send.mutateAsync({ text: draft ?? undefined });
       setDraft(null);
-      setNote(t('settings.waEmailReqDone', { queued: r.queued, remaining: r.remaining }));
-      await utils.whatsapp.emailRequestPreview.invalidate();
-      await utils.whatsapp.log.invalidate();
-    } catch (e) {
-      setNote((e as Error).message);
-    }
+      await Promise.all([utils.whatsapp.emailRequestPreview.invalidate(), utils.whatsapp.log.invalidate()]);
+      return t('settings.waEmailReqDone', { queued: r.queued, remaining: r.remaining });
+    });
   }
 
   return (
-    <>
-      <h3 className="label" style={{ marginBlockStart: '1.1rem', marginBlockEnd: '0.4rem' }}>{t('settings.waEmailReq')}</h3>
+    <section className="panel glass">
+      <h2 className="panel-title">{t('settings.waEmailReq')}</h2>
       {d.households === 0 ? (
         <p className="muted" style={{ fontSize: '0.9rem' }}>{t('settings.waEmailReqNone')}</p>
       ) : (
         <>
-          <p className="hint" style={{ marginBlockEnd: '0.5rem' }}>{t('settings.waEmailReqHint', { households: d.households, sendable: d.sendable })}</p>
+          <p className="panel-lead">{t('settings.waEmailReqHint', { households: d.households, sendable: d.sendable })}</p>
           <div className="field">
             <label className="label" htmlFor="wa-emailreq">{t('settings.waEmailReqText')}</label>
             <textarea
@@ -747,7 +705,7 @@ function EmailRequest() {
           )}
 
           <div className="inline-form glass-inset" style={{ alignItems: 'center' }}>
-            <button type="button" className="btn btn--primary" onClick={() => void run()} disabled={send.isPending || d.sendable === 0 || d.paused}>
+            <button type="button" className="btn btn--primary" onClick={run} disabled={saver.busy || d.sendable === 0 || d.paused}>
               {send.isPending ? t('settings.waEmailReqSending') : t('settings.waEmailReqSend', { count: Math.min(d.sendable, d.batchSize) })}
             </button>
             {/* The pause is respected here too, and says so: an office that can't work out why the
@@ -756,10 +714,11 @@ function EmailRequest() {
             {d.paused && <span className="hint">{t('settings.waEmailReqPaused')}</span>}
             {d.sendable < d.households && <span className="hint">{t('settings.waEmailReqUnreachable', { count: d.households - d.sendable })}</span>}
           </div>
-          {note && <div className="notice" style={{ marginBlockEnd: '0.6rem' }}>{note}</div>}
         </>
       )}
-    </>
+      {/* Outside the branch above: sending the last batch empties it, and the answer must still show. */}
+      <SaveNote note={saver.note} />
+    </section>
   );
 }
 
@@ -774,14 +733,14 @@ function QueueLog() {
   const cfg = trpc.whatsapp.get.useQuery(undefined, { enabled: open });
 
   return (
-    <>
-      <h3 className="label" style={{ marginBlockStart: '1.1rem', marginBlockEnd: '0.4rem' }}>
+    <section className="panel glass">
+      <h2 className="panel-title">
         {t('settings.waLog')}
-        <button type="button" className="btn btn--ghost btn--sm" style={{ marginInlineStart: '0.5rem' }} onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="btn btn--ghost btn--sm" style={{ marginInlineStart: 'auto' }} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? t('common.close') : t('common.show')}
         </button>
-      </h3>
-      <p className="hint">{t('settings.waLogHint')}</p>
+      </h2>
+      <p className="panel-lead">{t('settings.waLogHint')}</p>
       {/* WHAT "QUEUED" ACTUALLY MEANS, where somebody reads the word and starts wondering. Paced
           delivery looks exactly like a broken feature if nobody says so, which is how this screen
           earned the sentence. */}
@@ -806,7 +765,7 @@ function QueueLog() {
               {q.data.map((r) => (
                 <tr key={r.id}>
                   <td data-label={t('settings.waLogWhen')}>{new Date(r.at).toLocaleString()}</td>
-                  <td data-label={t('settings.waLogWhat')}>{r.event}</td>
+                  <td data-label={t('settings.waLogWhat')}>{t([`settings.waEv_${r.event}`, `settings.ev_${r.event}`], { defaultValue: r.event })}</td>
                   <td data-label={t('settings.waWho')}>{r.who}{r.household ? <><br /><span className="hint">{r.household}</span></> : null}</td>
                   <td data-label={t('directory.status')}>
                     {/* `sent` is the only row that is actually good news, so it is the only accented
@@ -821,6 +780,6 @@ function QueueLog() {
           </table>
         </div>
       ))}
-    </>
+    </section>
   );
 }

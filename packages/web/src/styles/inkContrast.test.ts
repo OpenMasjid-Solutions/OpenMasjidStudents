@@ -87,6 +87,20 @@ describe('every accent carries readable ink', () => {
   });
 });
 
+describe('text in a status or link color', () => {
+  it('meets AA on both light surfaces, where the platform’s own link blue does not', () => {
+    const light = '[data-theme="light"]';
+    for (const name of ['--color-primary', '--color-danger-ink', '--color-success-ink', '--color-warning-ink']) {
+      for (const surface of ['--color-surface', '--color-surface-raised']) {
+        const ratio = contrast(tokenIn(light, name), tokenIn(light, surface));
+        expect(ratio, `${name} on ${surface} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA);
+      }
+    }
+    // What a careless re-sync from OpenMasjidOS would put back.
+    expect(contrast('#0284C7', tokenIn(light, '--color-surface'))).toBeLessThan(AA);
+  });
+});
+
 describe('applyAccent applies the ink, not just the fill', () => {
   /**
    * THE HALF THAT ACTUALLY CAUGHT THE ORIGINAL BUG, and it is a SOURCE-SHAPE test for the reason

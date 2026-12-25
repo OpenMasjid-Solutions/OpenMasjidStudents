@@ -209,7 +209,7 @@ export function buildIdSheetHtml(scope: string, reader: IdSheetScope, now: Date 
 <title>Student IDs — ${esc(schoolLabel)}</title>
 <style>
   @page { size: letter; margin: 0.5in; }
-  /* --teal is the masjid's own color (Settings → How you appear to parents). Validated as a hex
+  /* --teal is the masjid's own color (Settings → Your school). Validated as a hex
      literal before it reaches here, because this is interpolated into a style block. */
   :root { --ink:#1a1a1a; --teal:${accent}; --wash:${wash}; --line:#cbcbcb; --muted:#666; }
   * { box-sizing: border-box; }

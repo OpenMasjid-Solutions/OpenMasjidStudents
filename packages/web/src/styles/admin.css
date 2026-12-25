@@ -897,6 +897,7 @@ ul.picker-list {
  * dropdown scrolled up behind the header and came out on top of it.
  */
 .section:has(ul.picker-list),
+.panel:has(ul.picker-list),
 .inline-form:has(ul.picker-list),
 .field:has(ul.picker-list) {
   position: relative;
@@ -1021,7 +1022,8 @@ ul.picker-list {
   padding: 0.2rem 0.6rem; border-radius: 999px; color: var(--color-ink-muted);
   background: var(--glass-bg-inset); box-shadow: inset 0 0 0 1px var(--color-border);
 }
-.pill--ok { color: var(--color-success); }
+.pill--ok { color: var(--color-success-ink); }
+.pill--warn { color: var(--color-warning-ink); }
 
 /* ── Phone: hide what a phone cannot do, and make windows behave like sheets ───
    The rule for `.no-mobile` is narrow on purpose: it is for actions that are not

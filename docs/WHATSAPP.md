@@ -53,7 +53,7 @@ settings screen keys its sentence off the word rather than off `available`:
 | `reason` | Source | What Settings says |
 | --- | --- | --- |
 | `ready` | platform | WhatsApp is set up and a phone is linked. |
-| `not-configured` | platform | WhatsApp isn't set up on this server yet. An admin can add it in OpenMasjidOS → Settings → WhatsApp. |
+| `not-configured` | platform | WhatsApp is not set up yet. An admin can add it in OpenMasjidOS under Settings → WhatsApp. |
 | `not-linked` | platform | WhatsApp is set up, but no phone is linked yet. |
 | `unreachable` | platform / local | The WhatsApp gateway isn't responding. |
 | `not-permitted` | **ours**, from a 403 | The gateway is fine; **this app** hasn't been granted WhatsApp yet. |

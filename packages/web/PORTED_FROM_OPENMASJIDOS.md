@@ -32,6 +32,7 @@ explaining why.
 | `src/components/ErrorBoundary.tsx` | `src/components/ErrorBoundary.tsx` |
 | `src/components/Windows.tsx` (window manager context) | `src/components/Windows.tsx` |
 | `src/components/WindowManager.tsx` (mac-style window frames) | `src/components/WindowManager.tsx` |
+| `src/components/Toggle.tsx` | `src/components/Toggle.tsx` |
 | `src/assets/logo-mark.png` | `src/assets/logo-mark.png` |
 
 **No longer ported: `public/favicon.svg`.** It held the OpenMasjidOS mark until 0.48.0 and is now this
@@ -70,6 +71,12 @@ OpenMasjidOS Cloudflare-tunnel path, plus inheriting the dashboard's appearance:
   file stays re-syncable with OpenMasjidOS upstream.
 
 ## Deliberate additions / deviations (NOT from upstream)
+
+- **Light `--color-primary` is `#0369A1`** (upstream's is paler), so links and button labels reach AA contrast.
+  Marked `DEVIATION` in `tokens.css`, beside the three `--color-*-ink` tokens, which are ours too.
+- **`.dock` is centered by margins in `shell.css`**, not by upstream's `inset-inline-start: 50%` plus
+  `translateX(-50%)`. That pushes the dock off the screen in right-to-left and folds it on a phone.
+  Upstream still has the fault.
 
 - **`public/fonts/Amiri-Regular.ttf`** (+ `LICENSE-Amiri-OFL.txt`) — the OFL **Amiri**
   Naskh face, copied from `OpenMasjidDisplay/server/assets/fonts` (commit `72d0410`).

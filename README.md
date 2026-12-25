@@ -337,6 +337,9 @@ The complete feature set, by area.
 
 ### Settings
 
+Nine sections, listed down the side or in a strip on a phone: your school, student details, admissions,
+wording, emails to parents, WhatsApp, staff alerts, payments, and **Advanced** for what few madāris need.
+
 - **School name**, **contact details**, an **accent color**, and a **logo** that appears on
   statements, on every email, and as the app's icon when it is installed on a phone.
 - **Currency** per install (USD / CAD / GBP / EUR), and the **date format** the whole app displays
@@ -361,7 +364,7 @@ The complete feature set, by area.
 - **Payment notices to your notification channel can name the child** (0.51.0). OpenMasjidOS forwards
   this app's routine notices to whatever channel the masjid set up — usually Slack or Discord — and those
   have always said "A tuition payment of $250.00 was received" and no more, because this app cannot see
-  who is in that channel. A switch under **Who to tell at the masjid** sends the child's name instead.
+  who is in that channel. A switch under **Settings → Advanced** sends the child's name instead.
   **Off until you turn it on**, admin only, audited both ways, and it covers payment notices and nothing
   else — no other notice this app sends there will ever name a family, whatever the switch says.
 

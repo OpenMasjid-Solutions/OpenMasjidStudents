@@ -478,9 +478,11 @@ feature was not worth either.
 **Every one of these fields can be disabled in Settings**, through a **server-owned field registry**
 filtered against an allow-list on read — the `YEAR_VIEW_COLUMNS` pattern, whose own comment gives the
 reason ("so a stale/hand-edited row can never widen what is exposed"). That is a fixed catalog with
-switches, **not** user-defined custom fields, which stay out. Settings gains **tabs** while this lands,
-the way OpenMasjidOS does it — noting this app has no react-router at all, so it is the same shape and
-not the same code.
+switches, **not** user-defined custom fields, which stay out. Settings has the
+same section list OpenMasjidOS has (`.settings-layout`, 0.54.0) — this app has no react-router at all, so
+it is the same shape and not the same code. A visited section stays mounted, so leaving it does not lose a
+half-typed change. **Rarely used and technical options go under Advanced, and a warning about money,
+autopay or privacy always sits in plain view beside its switch, wherever that switch is.**
 
 **The screen is the work.** `studentUpdate` had exactly **one** call site in the entire web app (the
 withdraw toggle) and `students.notes` was written by two paths and rendered by none. Phase 1 is
@@ -1054,7 +1056,8 @@ OpenMasjidStudents/
 │   └── web/
 │       ├── src/
 │       │   ├── routes/  Login/Invite/Reset/Register/Setup (flat) · admin/ · finance/ · family/
-│       │   ├── components/  (FirstRunSetup, FamilyBilling, Refunds, MidYearSetup, InstallPrompt, …)
+│       │   ├── components/  (FirstRunSetup, FamilyBilling, Refunds, MidYearSetup, InstallPrompt,
+│       │   │                    SettingsUI — the pieces every Settings section is built from, …)
 │       │   ├── lib/  (trpc, i18n, motion, money, dates, phone, csv, xlsx, base, cn, prefs, appearance,
 │       │   │        changelog, cursorFx, scrollIdle, paymentMethod, months, age, password, registerSW)
 │       │   └── styles/  (tokens.css + app.css + glass.css ported from OpenMasjidOS; shell.css, admin.css,
@@ -1951,6 +1954,10 @@ decoration**.
 > repo: `tokens.css` is the platform's port and has always been cyan `#22D3EE`. Corrected rather than
 > annotated, because a design rule nobody can check against the code is how the next person picks the
 > wrong colour on purpose.
+
+> **Light mode is the one exception** (0.54.0): its primary is `#0369A1` with white ink, one step darker than
+> the platform's port, because the platform's blue is too pale for link and label text on a light panel.
+> `styles/inkContrast.test.ts` holds it. The accents an admin picks still use the platform's values.
 
 **AN ACCENT CARRIES ITS OWN INK, AND THE PAIR IS SET TOGETHER OR NEITHER IS** (0.52.0-dev.18). The
 admin picks one of five at the platform level and this app follows it live (`lib/appearance.ts` reads

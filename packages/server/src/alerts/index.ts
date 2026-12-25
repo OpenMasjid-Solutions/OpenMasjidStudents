@@ -10,7 +10,7 @@
  * the person a madrasa actually wants told: the treasurer, the imām, whoever chases a failed card.
  *
  * So an alert now fans out to FIVE places, each best-effort and independent:
- *   1. the addresses the office listed in Settings → Email alerts (this app's own email, always works
+ *   1. the addresses the office listed in Settings → Staff alerts (this app's own email, always works
  *      once OpenMasjidOS can send mail at all);
  *   2. the OpenMasjidOS alert channel, when the event maps to a declared id;
  *   3. the masjid webhook, for the routine ones that would flood an alert channel;

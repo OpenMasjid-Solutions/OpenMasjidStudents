@@ -41,6 +41,10 @@
      missing. Dark's danger is a light red: white on it measures 2.77:1, under AA, on the DELETE
      button of all things. This dark ink measures 6.84:1. (OpenMasjid app UI/UX spec §2.) */
   --color-on-danger: #00131C;
+  /* TEXT in a status color. Light needs deeper reds, greens and ambers than its fills to pass AA. */
+  --color-danger-ink: #F87171;
+  --color-success-ink: #34D399;
+  --color-warning-ink: #FBBF24;
 
   --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.5);
   --shadow-modal: 0 8px 40px rgba(0, 0, 0, 0.7);
@@ -102,8 +106,11 @@
   --color-surface-hover: rgba(2, 132, 199, 0.06);
   --color-surface-shimmer: #BAE6FD;
 
-  --color-primary: #0284C7;
-  --color-primary-hover: #0369A1;
+  /* DEVIATION (§15): upstream still has #0284C7 / #0369A1. That blue is 3.8:1 as link text on this
+     theme's surface, under AA; the button blue is 5.5:1. OpenMasjidDonations made the same change.
+     Keep it when re-syncing until upstream moves. */
+  --color-primary: #0369A1;
+  --color-primary-hover: #075985;
   --color-primary-muted: #BAE6FD;
   --color-primary-subtle: rgba(2, 132, 199, 0.1);
 
@@ -123,6 +130,9 @@
   /* White passes here (4.83:1) — light's danger is a deep red. The token exists in both themes so a
      component never has to know which theme it is in. */
   --color-on-danger: #FFFFFF;
+  --color-danger-ink: #B91C1C;
+  --color-success-ink: #166534;
+  --color-warning-ink: #92400E;
 
   --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.08);
   --shadow-modal: 0 8px 40px rgba(0, 0, 0, 0.15);

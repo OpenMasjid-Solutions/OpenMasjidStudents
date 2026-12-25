@@ -242,7 +242,7 @@ export function buildInvoiceHtml(invoiceId: string, now: Date = new Date()): str
 <title>Invoice — ${esc(d.studentName)} — ${esc(d.label)}</title>
 <style>
   @page { size: letter; margin: 0.6in; }
-  /* --teal is the masjid's own color (Settings → How you appear to parents), defaulting to the
+  /* --teal is the masjid's own color (Settings → Your school), defaulting to the
      original teal, so this reads as the same school as the statement and the family sheet.
      Validated as a hex literal before it reaches here — it is interpolated into a style block. */
   :root { --ink:#1a1a1a; --teal:${accent}; --wash:${wash}; --line:#cbcbcb; --muted:#666; }

@@ -497,7 +497,7 @@ describe('every alert id we can raise is declared in the manifest', () => {
    * …and every EVENT an office can subscribe to has a label on the settings screen.
    *
    * The same shape of bug as the manifest one above, one layer out: `payment-refunded` was added to
-   * `ALERT_EVENTS` in 0.48.0-dev.32 and the column heading was never added, so Settings → Email alerts
+   * `ALERT_EVENTS` in 0.48.0-dev.32 and the column heading was never added, so Settings → Staff alerts
    * printed the raw key "settings.ev_payment-refunded" at a masjid. i18next has no missing-key error — it
    * renders the key — so nothing failed, and the list of events is generated FROM this union, which means
    * adding one always adds a column.
@@ -511,6 +511,7 @@ describe('every alert id we can raise is declared in the manifest', () => {
     };
     for (const event of alerts.ALERT_EVENTS) {
       expect(en.settings[`ev_${event}`], `missing i18n key settings.ev_${event}`).toBeTruthy();
+      expect(en.settings[`evHint_${event}`], `missing i18n key settings.evHint_${event}`).toBeTruthy();
     }
   });
 

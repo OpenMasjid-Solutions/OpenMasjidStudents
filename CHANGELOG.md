@@ -59,6 +59,15 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 
 ### Also in this release
 
+- **Settings is easier to find your way around.** The sections are listed down the side, or in a strip you
+  can swipe on a phone, and match OpenMasjidOS. Every setting has a plain name and one line saying what it
+  does, on/off choices are switches that save at once, and rarely used options moved to **Advanced**.
+- Buttons and links are easier to read in Light mode, and the background no longer repeats on long pages.
+- The bottom menu fits on one row on a phone, and stays on the screen in right-to-left languages.
+- A number outside the allowed range in Settings says which numbers are allowed, and a refused value anywhere
+  in the app is explained in words instead of code.
+- Opening the app by its address on the masjid's own network no longer logs a certificate error in the
+  browser console. The app stops asking for the background script browsers refuse there.
 - Admissions and Students now list the children whose parents answered “No” to emergency medical consent but
   were saved as “Yes”. No record was changed: check with each family, correct the record, then dismiss it.
 - Slow bank payments are always recorded in the end. The search that kept track of them had never worked,
