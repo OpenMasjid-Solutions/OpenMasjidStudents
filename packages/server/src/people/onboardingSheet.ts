@@ -81,18 +81,12 @@ import {
   getSchoolName,
   getSelfRegistrationEnabled,
 } from '../settings';
-import { formatDate } from '../settings/dates';
+import { formatDate, localDay, storedDay } from '../settings/dates';
 import { relationLabel } from './relations';
 import { sheetHtml, type SheetTags } from './sheetText';
 import { mailAvailable } from '../mail/notify';
 import { stripeReady } from '../payments/stripe';
 import { FEE_EXAMPLE_CENTS, feeQuote } from '../payments/fees';
-
-const asDate = (v: unknown): string => {
-  if (v == null) return '';
-  const d = v instanceof Date ? v : new Date(v as number);
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
-};
 
 /** Whole years between an ISO date and today. Returns null for absent or unparseable input — DOB is
  *  optional by design (§14 data minimization), and a child without one just shows a blank. */
@@ -100,9 +94,9 @@ export function ageFromDob(dob: string | null | undefined, today = new Date()): 
   if (!dob || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null;
   const d = new Date(`${dob}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return null;
-  let age = today.getUTCFullYear() - d.getUTCFullYear();
-  const m = today.getUTCMonth() - d.getUTCMonth();
-  if (m < 0 || (m === 0 && today.getUTCDate() < d.getUTCDate())) age -= 1;
+  const now = localDay(today);
+  let age = Number(now.slice(0, 4)) - Number(dob.slice(0, 4));
+  if (now.slice(5) < dob.slice(5)) age -= 1;
   return age >= 0 && age < 150 ? age : null;
 }
 
@@ -286,7 +280,7 @@ export function collectFamilySheet(familyId: string): FamilySheetData | null {
   return {
     familyId: fam.id,
     familyLabel: fam.name,
-    addedOn: asDate(fam.createdAt),
+    addedOn: storedDay(fam.createdAt),
     children,
     guardians: gs.map((g) => ({ name: g.name, relation: g.relation, phone: g.phone, email: g.email, emergency: !!g.emergency })),
     contacts,
@@ -354,7 +348,7 @@ export async function buildFamilySheetHtml(
   // Dates the way this masjid writes them (0.47.0). `2019-03-04` on a sheet handed to a parent is a
   // developer's date; the office picks the format once in Settings and every surface follows.
   const day = (iso: string | null | undefined) => formatDate(iso);
-  const printedOn = day(asDate(now));
+  const printedOn = day(localDay(now));
   const accent = getAccentColor();
   const wash = accentWash(accent);
   const contact = getSchoolContact();

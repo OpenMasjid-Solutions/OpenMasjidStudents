@@ -41,11 +41,13 @@ import { reversePayment } from '../billing/ledger';
 import { paidForByPayment } from '../billing/paidFor';
 import { formatMoney } from '../db/money';
 import { getCurrency, getSetting, setSetting, SETTING_KEYS } from '../settings';
+import { storedDay } from '../settings/dates';
 import { alertStaff } from '../alerts';
 import { audit } from '../audit';
 import { sendRefund } from '../mail/notify';
 import { pauseAutopay } from './autopay';
-import { stripeClient } from './stripe';
+import { hasHeldTuition, tuitionAccounts, type TuitionAccount } from './stripe';
+import { perAccountKey } from './inFlight';
 import { makeLog } from '../logger';
 
 const log = makeLog('refunds');
@@ -67,6 +69,8 @@ export interface RefundableTx {
   key: string;
   channel: string;
   occurredAt: Date;
+  /** The day it happened, on the school's calendar (`YYYY-MM-DD`). */
+  occurredOn: string;
   /** The total across every child the transaction covered. */
   amountCents: number;
   route: RefundRoute;
@@ -202,6 +206,7 @@ export function refundableTransactions(opts: { limit?: number; query?: string } 
         key,
         channel: r.channel,
         occurredAt: r.occurredAt,
+        occurredOn: storedDay(r.occurredAt),
         amountCents: r.amountCents,
         /**
          * WHAT THIS PAYMENT IS, not what we can do about it this minute (0.48.0).
@@ -285,12 +290,12 @@ export interface RefundResult {
   familyIds: string[];
 }
 
-type StripeApi = NonNullable<ReturnType<typeof stripeClient>>;
+type StripeApi = TuitionAccount['stripe'];
 const idOf = (v: string | { id: string } | null | undefined): string | null => (typeof v === 'string' ? v : (v?.id ?? null));
 
 /**
  * Does the masjid still have this payment? `false` when it was already refunded at Stripe or lost in a
- * dispute, `null` when this Stripe account has never heard of it (Donations and Kiosk may use another).
+ * dispute, `null` when this Stripe account has never heard of it.
  */
 async function stillHeld(stripe: StripeApi, pi: string): Promise<boolean | null> {
   let charge: import('stripe').Stripe.Charge | null;
@@ -309,6 +314,32 @@ async function stillHeld(stripe: StripeApi, pi: string): Promise<boolean | null>
     if (status === 'needs_response' || status === 'under_review') throw new Error('stripe_disputed');
   }
   return true;
+}
+
+/**
+ * The account that TOOK a payment, and whether it still has the money. Null when no account in the vault knows
+ * the payment. The account written on the payment is asked first, but Stripe is what decides: the kiosk and
+ * the donation site fill that field in themselves.
+ */
+async function findCharge(pi: string, hint: unknown): Promise<{ stripe: StripeApi; held: boolean } | null> {
+  const { accounts, complete } = await tuitionAccounts();
+  // Refusing is the honest answer: the ledger must not say a card was refunded while the charge is
+  // still with Stripe. It is a temporary condition (keys come from the platform, §13.1).
+  if (!accounts.length) throw new Error('card_refunds_unavailable');
+  let failed: unknown = null;
+  for (const a of [...accounts].sort((x, y) => Number(y.accountId === hint) - Number(x.accountId === hint))) {
+    try {
+      const held = await stillHeld(a.stripe, pi);
+      if (held !== null) return { stripe: a.stripe, held };
+    } catch (e) {
+      if ((e as Error).message === 'stripe_disputed') throw e;
+      // Another account may still know it. If none does, "we could not ask" must not read as "not ours".
+      if (a.primary || hasHeldTuition(a.accountId)) failed ??= e;
+    }
+  }
+  if (failed) throw failed;
+  if (!complete) throw new Error('card_refunds_unavailable');
+  return null;
 }
 
 /**
@@ -356,20 +387,14 @@ export async function refundTransaction(key: string, actor: Actor, opts: { alrea
   let route: RefundRoute = 'manual';
 
   if (pi) {
-    const stripe = stripeClient();
-    if (!stripe) {
-      // Refusing is the honest answer: the ledger must not say a card was refunded while the charge is
-      // still with Stripe. It is a temporary condition (keys come from the platform, §13.1).
-      throw new Error('card_refunds_unavailable');
-    }
     route = 'stripe';
-    const held = opts.alreadyReturned === 'stripe' ? false : await stillHeld(stripe, pi);
-    if (held === true && opts.alreadyReturned) throw new Error('stripe_still_held');
-    if (held === null && !opts.alreadyReturned) throw new Error('stripe_other_account');
-    if (held) {
+    const found = opts.alreadyReturned === 'stripe' ? null : await findCharge(pi, (rows[0].externalRef as Record<string, unknown> | null)?.stripeAccountId);
+    if (found?.held && opts.alreadyReturned) throw new Error('stripe_still_held');
+    if (!found && !opts.alreadyReturned) throw new Error('stripe_other_account');
+    if (found?.held) {
       // The whole charge, not a per-child slice — see the header. The idempotency key is derived from the
       // PaymentIntent, so a double press (or a retry after a timeout) cannot refund twice.
-      const refund = await stripe.refunds.create({ payment_intent: pi }, { idempotencyKey: `students-refund:${pi}` });
+      const refund = await found.stripe.refunds.create({ payment_intent: pi }, { idempotencyKey: `students-refund:${pi}` });
       stripeRefundId = refund.id;
       stripeStatus = refund.status ?? null;
       if (refund.status === 'failed' || refund.status === 'canceled') {
@@ -420,14 +445,16 @@ const alreadyNoted = (action: string, id: string): boolean =>
  * re-opened bill is not charged the next morning. PART of it back only alerts: see the header on why a
  * partial refund has no ledger entry, and a charge added by hand is the office's tool for it.
  *
- * Starts from the first time it runs. Reversing a year of old refunds on the morning of an update would
+ * Starts from the first time it runs on an account. Reversing a year of old refunds on the morning of an update would
  * re-open bills an office settled another way long ago.
  */
-export async function recordStripeReturns(stripe: StripeApi): Promise<number> {
+export async function recordStripeReturns(account: TuitionAccount): Promise<number> {
+  const { stripe } = account;
   const nowSec = Math.floor(Date.now() / 1000);
-  const from = Number(getSetting(SETTING_KEYS.stripeReturnsFrom));
+  const fromKey = perAccountKey(SETTING_KEYS.stripeReturnsFrom, account);
+  const from = Number(getSetting(fromKey));
   if (!from) {
-    setSetting(SETTING_KEYS.stripeReturnsFrom, String(nowSec));
+    setSetting(fromKey, String(nowSec));
     return 0;
   }
   const created = { gte: Math.max(from, nowSec - RETURNS_LOOKBACK_SEC) };

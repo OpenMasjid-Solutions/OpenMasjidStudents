@@ -26,7 +26,7 @@ import { and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { autopayEnrollments, families, invoiceItems, invoices, payments, students } from '../db/schema';
 import { getCurrency } from '../settings';
-import { periodOf } from './period';
+import { storedDay } from '../settings/dates';
 import { pastDueFamilies, studentsBehind } from './pastDue';
 import { reconcileStatus } from '../payments/reconcile';
 
@@ -76,14 +76,13 @@ export function tuitionStats(asOf: string): TuitionStats {
   const currency = getCurrency();
   // `asOf` is an ISO day; the period is its year-month. Derived from the string rather than a Date so
   // no timezone can move it to the neighbouring month (§9 — every date here is compared as text).
-  const periodKey = periodOf(new Date(`${asOf}T12:00:00.000Z`));
+  const periodKey = asOf.slice(0, 7);
 
   const activeStudents = db.select({ n: sql<number>`count(*)` }).from(students).where(eq(students.status, 'active')).get()?.n ?? 0;
   const households = db.select({ n: sql<number>`count(*)` }).from(families).where(eq(families.status, 'active')).get()?.n ?? 0;
 
-  // `occurredAt` is a timestamp column, so the window is compared as one. The bounds are the first
-  // instant of this month and the first of next — half-open, so a payment at 23:59 on the last day is
-  // inside it and one at 00:00 on the 1st is not counted twice.
+  // `occurredAt` is an instant and "this month" is the school's own, so the query reads a day either side
+  // and `storedDay` decides which rows are really in it.
   //
   // `carry_in` is EXCLUDED, and that is the whole point of this filter. A mid-year go-live writes a
   // dated `carry_in` payment for every child who arrives already paid up (billing/carryIn.ts), dated
@@ -94,13 +93,15 @@ export function tuitionStats(asOf: string): TuitionStats {
   //
   // Reversals are NOT excluded: a reversal is a negative row dated when it was reversed, so money
   // taken and given back in the same month correctly nets to nothing.
-  const from = new Date(`${monthStart(asOf)}T00:00:00.000Z`);
-  const to = new Date(`${nextMonthStart(asOf)}T00:00:00.000Z`);
+  const DAY_MS = 86_400_000;
+  const from = new Date(Date.parse(`${monthStart(asOf)}T00:00:00.000Z`) - DAY_MS);
+  const to = new Date(Date.parse(`${nextMonthStart(asOf)}T00:00:00.000Z`) + DAY_MS);
   const monthRows = db
-    .select({ a: payments.amountCents })
+    .select({ a: payments.amountCents, at: payments.occurredAt })
     .from(payments)
     .where(and(gte(payments.occurredAt, from), lt(payments.occurredAt, to), ne(payments.channel, 'carry_in')))
-    .all();
+    .all()
+    .filter((r) => storedDay(r.at).slice(0, 7) === periodKey);
   const collectedThisMonthCents = monthRows.reduce((s, r) => s + r.a, 0);
 
   const periodInvoices = db

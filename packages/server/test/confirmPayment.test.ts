@@ -174,7 +174,7 @@ describe('a bank payment on its way', () => {
     app.dbmod.db.insert(settings).values({ key: 'stripe_reconcile_cursor', value: '5000', updatedAt: new Date() }).run();
     pi = bank(famId, { created: 4000 }) as never;
     expect(await caller('parent', parentUserId).portal.confirmPayment({ familyId: famId, paymentIntentId: 'pi_bank' })).toEqual({ status: 'processing', recorded: false });
-    expect(settingsMod.getSetting('stripe_reconcile_cursor')).toBe('3999');
+    expect(settingsMod.getSetting(`stripe_reconcile_cursor:${stripeMod.stripeAccountId()}`)).toBe('3999');
   });
 });
 

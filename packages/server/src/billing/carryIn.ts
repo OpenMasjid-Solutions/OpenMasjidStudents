@@ -35,7 +35,8 @@ import { carryIns, families, feePlans, invoiceItems, invoices, payments, schoolY
 import { rid } from '../db/ids';
 import { audit } from '../audit';
 import { reallocateStudent, recordPayment, studentBalance, type Balance } from './ledger';
-import { CARRY_IN_PERIOD, firstDayOf, periodOf, previousPeriod } from './period';
+import { CARRY_IN_PERIOD, firstDayOf, previousPeriod } from './period';
+import { dayToInstant, localMonth } from '../settings/dates';
 import { schoolYearMonths } from './schoolYear';
 
 type Actor = { userId: string | null; role: string; name: string | null };
@@ -262,7 +263,7 @@ export function commitCarryIn(
 /** The prepayment half — a real payment row, through the ONE money-write path (§16), so it lands in
  *  the ledger like any other money and the next generated invoice absorbs it. */
 function recordCarryInPayment(studentId: string, amountCents: number, asOf: string | null, memo: string | null, actor: Actor): { paymentId: string } {
-  const occurredAt = asOf ? new Date(`${asOf}T12:00:00`) : new Date();
+  const occurredAt = asOf ? dayToInstant(asOf) : new Date();
   return recordPayment(
     {
       studentId,
@@ -278,5 +279,5 @@ function recordCarryInPayment(studentId: string, amountCents: number, asOf: stri
 
 /** The month an office would default the wizard to: this one. */
 export function defaultGoLivePeriod(): string {
-  return periodOf(new Date());
+  return localMonth();
 }

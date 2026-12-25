@@ -56,6 +56,7 @@ import { db } from '../db';
 import { feePlans, invoiceItems, invoices, schoolYears, studentFees, students, terms, type FeeCadence } from '../db/schema';
 import { schoolYearMonths } from './schoolYear';
 import { isMonthPeriod } from './period';
+import { localMonth } from '../settings/dates';
 
 export interface YearLine {
   planId: string;
@@ -135,7 +136,7 @@ function billingStartFor(studentId: string, months: string[], now: Date): { from
     // Earlier than this year → they are billed all of it (case 2).
     return { from: earliest < first ? first : earliest, source: 'invoices' };
   }
-  const thisMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  const thisMonth = localMonth(now);
   if (thisMonth >= first && thisMonth <= months[months.length - 1]) return { from: thisMonth, source: 'current' };
   return { from: first, source: 'yearStart' };
 }

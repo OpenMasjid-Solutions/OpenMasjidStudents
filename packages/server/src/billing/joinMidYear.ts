@@ -41,10 +41,11 @@ import { attachChargeToExistingInvoice, generateForStudent } from './invoices';
 import { isMonthPeriod, resolveInvoiceLabel } from './period';
 import { schoolYearMonths } from './schoolYear';
 import { getBillingStartPeriod, getInvoiceLabelTemplate } from '../settings';
+import { localDay, localMonth } from '../settings/dates';
 
-/** Today as a period key, in UTC — the same basis the schedulers use. */
+/** Today as a period key, on the same school clock the schedulers use. */
 export function currentPeriod(now = new Date()): string {
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  return localMonth(now);
 }
 
 /** How far back to offer months when no school year says which months are taught. A year of catch-up is
@@ -198,7 +199,7 @@ export function billStudentFrom(studentId: string, fromPeriod: string, now = new
   if (!months.length) return { created: 0, periods: [], reason: 'no_school_year' };
 
   // One date for the whole catch-up: they are being told about all of it today (decision 2 above).
-  const dueDate = now.toISOString().slice(0, 10);
+  const dueDate = localDay(now);
   const template = getInvoiceLabelTemplate();
 
   const periods: string[] = [];

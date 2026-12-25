@@ -34,19 +34,14 @@ import { invoiceLines, type PayableLine } from './lines';
 import { esc, SHEET_PHONE_CSS } from './statements';
 import {
   accentWash,
+  donationUrl,
   getAccentColor,
   getCurrency,
   getSchoolContact,
   getSchoolLogo,
   getSchoolName,
 } from '../settings';
-import { formatDate } from '../settings/dates';
-
-const asDate = (v: unknown): string => {
-  if (v == null) return '';
-  const d = v instanceof Date ? v : new Date(v as number);
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
-};
+import { formatDate, localDay, storedDay } from '../settings/dates';
 
 /** How the money arrived, in the words a parent would recognize. Mirrors the statement's list. */
 const CHANNEL_LABELS: Record<string, string> = {
@@ -149,7 +144,7 @@ export function collectInvoiceDoc(invoiceId: string): InvoiceDocData | null {
         // A reversal pair nets to zero on this invoice; showing both halves is honest, showing a
         // stray 0 row is not.
         .filter((p) => (allocByPayment.get(p.id) ?? 0) !== 0)
-        .map((p) => ({ occurredAt: asDate(p.occurredAt), channel: p.channel, amountCents: allocByPayment.get(p.id)!, memo: p.memo }));
+        .map((p) => ({ occurredAt: storedDay(p.occurredAt), channel: p.channel, amountCents: allocByPayment.get(p.id)!, memo: p.memo }));
 
   return {
     invoiceId: inv.id,
@@ -157,7 +152,7 @@ export function collectInvoiceDoc(invoiceId: string): InvoiceDocData | null {
     periodKey: inv.periodKey,
     dueDate: inv.dueDate,
     status: inv.status,
-    issuedOn: asDate(inv.createdAt),
+    issuedOn: storedDay(inv.createdAt),
     studentName: stu.fullName,
     studentCode: stu.studentCode,
     familyId: stu.familyId,
@@ -189,10 +184,11 @@ export function buildInvoiceHtml(invoiceId: string, now: Date = new Date()): str
   const accent = getAccentColor();
   const wash = accentWash(accent);
   const contact = getSchoolContact();
+  const payUrl = donationUrl(contact);
   /** Printed in ONE place — the foot of the page, on its own line. Same rule as the statement and the
    *  family sheet, so all three read the same way. */
   const contactFooter = [contact.address, contact.phone, contact.email, contact.website].map((v) => v.trim()).filter(Boolean).join(' · ');
-  const printedOn = day(asDate(now));
+  const printedOn = day(localDay(now));
 
   const settled = d.outstandingCents <= 0;
   const voided = d.status === 'void';
@@ -350,7 +346,7 @@ ${SHEET_PHONE_CSS}
       : `<b>${esc(money(d.outstandingCents))}</b> outstanding${d.dueDate ? ` · due <b>${esc(day(d.dueDate))}</b>` : ''}`}</div>
   ${voided ? '' : `<p class="standing">${standing}</p>`}
 
-  ${voided || settled ? '' : `<p class="how">To pay: use the parent portal, pay with ${d.studentCode ? 'the Student ID above' : 'your child’s Student ID'} on the masjid website or at the kiosk, or hand cash, a check, Zelle or a bank transfer to the office — please make sure the office records it against the right child.</p>`}
+  ${voided || settled ? '' : `<p class="how">To pay: use the parent portal, pay with ${d.studentCode ? 'the Student ID above' : 'your child’s Student ID'} on the masjid website${payUrl ? ` (${esc(payUrl)})` : ''} or at the kiosk, or hand cash, a check, Zelle or a bank transfer to the office — please make sure the office records it against the right child.</p>`}
 
   <footer>
     <div>${esc(schoolName)} · Printed ${esc(printedOn)}</div>

@@ -18,6 +18,7 @@
  * Money is written as plain decimal (`35.00`), never a currency symbol, so the receiving spreadsheet
  * reads it as a number. Dates are ISO so they sort.
  */
+import { storedDay } from '../settings/dates';
 
 /** Characters that make a spreadsheet treat a cell as a formula rather than text. */
 const FORMULA_LEAD = /^[=+\-@\t\r]/;
@@ -55,7 +56,5 @@ export function csvMoney(cents: number): string {
 
 /** A timestamp → `YYYY-MM-DD`, so exports sort and don't depend on a locale. */
 export function csvDate(d: Date | number | string | null): string {
-  if (d === null) return '';
-  const date = d instanceof Date ? d : new Date(d);
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+  return storedDay(d);
 }

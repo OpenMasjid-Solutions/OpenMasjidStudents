@@ -24,6 +24,7 @@ import { registerFabricProvider } from './fabric/provider';
 import { registerFabricCommands } from './fabric/commands';
 import { registerPublicInquiryRoutes } from './admissions/publicRoutes';
 import { refreshSiteInfo } from './fabric/platform';
+import { fetchAppearance, renderShell } from './http/appearance';
 import { backfillStudentCodes } from './billing/studentCodes';
 import { ensureDefaultSchool } from './schools';
 import { getSchoolLogo, getSchoolName, parseLogoDataUri } from './settings';
@@ -211,29 +212,11 @@ async function main(): Promise<void> {
   // (mixed content from our HTTPS page), and it isn't our origin over the tunnel. So the browser polls
   // US (same origin) and we fetch the platform server-to-server. No secrets, and open like the logo route:
   // it carries a theme, not data about anybody.
-  // A tiny cache so many portal tabs polling every 45s don't each trigger an outbound hop, and a
-  // slow OS response can't pile up. Only successful responses are cached; errors return {} and retry.
-  let appearanceCache: { at: number; body: Record<string, unknown> } | null = null;
-  const APPEARANCE_TTL_MS = 10_000;
   app.get('/api/public/appearance', async (_req, reply) => {
     reply.header('cache-control', 'no-store');
-    if (!config.omosBaseUrl) return {}; // standalone — nothing to inherit
-    const now = Date.now();
-    if (appearanceCache && now - appearanceCache.at < APPEARANCE_TTL_MS) return appearanceCache.body;
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 4000);
-    try {
-      const res = await fetch(`${config.omosBaseUrl}/api/public/appearance`, { signal: ctrl.signal, redirect: 'error' });
-      if (!res.ok) return {};
-      const body = (await res.json()) as Record<string, unknown>;
-      appearanceCache = { at: now, body };
-      return body;
-    } catch {
-      return {}; // platform offline / slow — the #omos fragment (if any) already themed us
-    } finally {
-      clearTimeout(t); // clear AFTER the body read so the 4s deadline bounds the whole exchange
-    }
+    return fetchAppearance();
   });
+  void fetchAppearance(); // so the first page served already knows the look
 
   // Production: serve the built web UI + SPA fallback. In dev, Vite serves the UI
   // (config.publicDir is empty), so this whole block is skipped.
@@ -245,8 +228,6 @@ async function main(): Promise<void> {
     // `<base href="/">` when served at the root. Safe to interpolate: a tunnel prefix passed `mountOf`'s
     // shape check, and the env one is a URL pathname, in which `<` and `"` are percent-encoded.
     const rawIndex = fs.readFileSync(path.join(config.publicDir, 'index.html'), 'utf8');
-    const indexFor = (base: string) =>
-      rawIndex.replace('<head>', `<head>\n    <base href="${base}/">\n    <script>window.__OMOS_BASE__=${JSON.stringify(base)}</script>`);
     /**
      * The SPA shell, and it MUST NOT be cached (0.48.0).
      *
@@ -284,7 +265,7 @@ async function main(): Promise<void> {
         .header('cache-control', 'no-store, must-revalidate')
         .header('x-content-type-options', 'nosniff')
         .header('referrer-policy', 'no-referrer')
-        .send(indexFor(mountFor(req.raw, BASE)));
+        .send(renderShell(rawIndex, mountFor(req.raw, BASE)));
     // Serve the SPA index at the root explicitly — @fastify/static with index:false
     // returns 403 for a bare directory request, so it never reaches the fallback below.
     app.get('/', sendIndex);

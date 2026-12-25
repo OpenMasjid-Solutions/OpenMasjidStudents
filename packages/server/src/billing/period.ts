@@ -94,11 +94,6 @@ export function periodBefore(a: string, b: string): boolean {
   return a < b;
 }
 
-/** `YYYY-MM` for a date, in local time — the month an office would call it. */
-export function periodOf(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-
 /** The first day of a month period, as an ISO date — used for a carried-in bill's due date. */
 export function firstDayOf(periodKey: string): string {
   return `${periodKey}-01`;

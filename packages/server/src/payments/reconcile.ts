@@ -19,7 +19,8 @@ import type { PaymentChannel } from '../db/schema';
 import { recordSplit, splitAcrossFamily, recordedSplit } from '../billing/ledger';
 import { onAutopaySucceeded, onAutopayFailed, abandonRun, pendingRuns } from './autopay';
 import { recordStripeReturns } from './refunds';
-import { stripeClient, loadStripeKeys } from './stripe';
+import { hasHeldTuition, markTuitionAccount, tuitionAccounts, type TuitionAccount } from './stripe';
+import { perAccountKey } from './inFlight';
 import { getSetting, setSetting, SETTING_KEYS, getCurrency } from '../settings';
 import { formatMoney } from '../db/money';
 import { audit, type AuditActor } from '../audit';
@@ -56,24 +57,19 @@ const STILL_WORKING = new Set(['processing', 'requires_action', 'requires_confir
  * pending, because wrongly deciding "no charge happened" is how you double-bill someone.
  */
 export async function resolveStuckRuns(actor: AuditActor): Promise<{ checked: number; resolved: number }> {
-  const stripe = stripeClient();
-  if (!stripe) return { checked: 0, resolved: 0 };
+  const { accounts, complete } = await tuitionAccounts();
+  if (!accounts.length) return { checked: 0, resolved: 0 };
   const stuck = pendingRuns();
   let resolved = 0;
 
   for (const run of stuck) {
     try {
-      let pi: { id: string; status: string } | null = null;
-      if (run.stripePaymentIntentId) {
-        const got = await stripe.paymentIntents.retrieve(run.stripePaymentIntentId);
-        pi = { id: got.id, status: got.status };
-      } else {
-        const found = await stripe.paymentIntents.search({ query: `metadata["students_autopay_run_id"]:"${run.id}"`, limit: 1 });
-        const first = found.data[0];
-        pi = first ? { id: first.id, status: first.status } : null;
-      }
+      // The charging account first; another only if the office has switched accounts since the charge.
+      const pi = await findRunIntent(accounts, run);
 
       if (!pi) {
+        // An id we hold belongs to a real charge somewhere, and an account we could not read may hold one.
+        if (run.stripePaymentIntentId || !complete) continue;
         // Confirmed: Stripe has no PaymentIntent for this run, so no money moved.
         if (abandonRun(run.id)) {
           resolved++;
@@ -100,6 +96,21 @@ export async function resolveStuckRuns(actor: AuditActor): Promise<{ checked: nu
     }
   }
   return { checked: stuck.length, resolved };
+}
+
+/** The charge behind an autopay run, in whichever account took it. Throws when one could not be asked. */
+async function findRunIntent(accounts: TuitionAccount[], run: { id: string; stripePaymentIntentId: string | null }): Promise<{ id: string; status: string } | null> {
+  for (const { accountId, primary, stripe } of accounts) {
+    try {
+      if (run.stripePaymentIntentId) return await stripe.paymentIntents.retrieve(run.stripePaymentIntentId);
+      const first = (await stripe.paymentIntents.search({ query: `metadata["students_autopay_run_id"]:"${run.id}"`, limit: 1 })).data[0];
+      if (first) return first;
+    } catch (e) {
+      if ((e as { code?: string }).code === 'resource_missing') continue;
+      if (primary || hasHeldTuition(accountId)) throw e;
+    }
+  }
+  return null;
 }
 
 export interface ReconcileResult {
@@ -135,21 +146,61 @@ function alreadyRecorded(piId: string): boolean {
   return recordedSplit(piId).length > 0;
 }
 
-/** Run one reconciliation pass. Safe to run concurrently with a broker call and safe to re-run. */
+/**
+ * Run one reconciliation pass over EVERY Stripe account in the vault (payments/stripe.ts `tuitionAccounts`),
+ * each with its own cursor. Safe to run concurrently with a broker call and safe to re-run.
+ */
 export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
   const ranAt = new Date().toISOString();
-  let stripe = stripeClient();
-  if (!stripe) {
-    await loadStripeKeys();
-    stripe = stripeClient();
-  }
-  if (!stripe) {
+  const { accounts, complete: allRead } = await tuitionAccounts();
+  if (!accounts.length) {
     log.info('reconcile skipped — Stripe not configured');
     return { ok: false, scanned: 0, recorded: 0, complete: false, unrecordedFamilyIds: [], ranAt };
   }
 
   const nowSec = Math.floor(Date.parse(ranAt) / 1000);
-  const cursor = Number(getSetting(SETTING_KEYS.reconcileCursor)) || nowSec - FIRST_RUN_LOOKBACK_SEC;
+  let scanned = 0;
+  let recorded = 0;
+  let returned = 0;
+  let complete = allRead;
+  const unrecorded = new Set<string>();
+  for (const account of accounts) {
+    const r = await reconcileAccount(account, actor, nowSec);
+    scanned += r.scanned;
+    recorded += r.recorded;
+    for (const id of r.unrecorded) unrecorded.add(id);
+    if (!r.complete) {
+      // An account that has never held tuition cannot stop autopay for everybody.
+      if (account.primary || hasHeldTuition(account.accountId)) complete = false;
+      continue;
+    }
+    // Money given back at Stripe rather than here (a refund made there, a lost dispute). Never blocks the
+    // rest of the pass: it is stateless, so a failure is simply looked at again next time.
+    try {
+      returned += await recordStripeReturns(account);
+    } catch (e) {
+      log.warn('could not check Stripe for refunds and disputes — will retry next pass', { error: (e as Error).message });
+    }
+  }
+  if (!complete) return { ok: true, scanned, recorded, complete, unrecordedFamilyIds: [...unrecorded], ranAt };
+
+  // Resolve autopay runs stuck at 'pending'. This scan is SEPARATE from the succeeded-PI scan above
+  // and is not optional: the scan above only ever sees status:"succeeded", so a run whose PI ended in a
+  // TERMINAL FAILURE was never resolved by anything, stayed 'pending' forever, and the pending-run
+  // guard in chargeFamily then blocked that family from ever being charged again. Silent, and it looks
+  // exactly like "autopay stopped working" months later.
+  const stuck = await resolveStuckRuns(actor);
+  setSetting(SETTING_KEYS.reconcileLast, JSON.stringify({ ranAt, scanned, recorded, returned, stuckResolved: stuck.resolved }));
+  log.info('reconcile complete', { accounts: accounts.length, scanned, recorded, returned, stuckChecked: stuck.checked, stuckResolved: stuck.resolved });
+  return { ok: true, scanned, recorded, complete, unrecordedFamilyIds: [...unrecorded], ranAt };
+}
+
+/** One account's pass: record what it has taken since its own cursor, then move the cursor on. */
+async function reconcileAccount(account: TuitionAccount, actor: AuditActor, nowSec: number): Promise<{ scanned: number; recorded: number; complete: boolean; unrecorded: Set<string> }> {
+  const { accountId, stripe } = account;
+  const cursorKey = perAccountKey(SETTING_KEYS.reconcileCursor, account);
+  if (account.primary) markTuitionAccount(accountId);
+  const cursor = Number(getSetting(cursorKey)) || nowSec - FIRST_RUN_LOOKBACK_SEC;
   // Re-scan a 1-second overlap so a PI created in the cursor's exact second is never skipped
   // (Stripe search has no >= operator); the ledger's PI-id idempotency makes the overlap a no-op.
   const since = Math.max(0, cursor - 1);
@@ -181,6 +232,7 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
       let ppage: string | undefined;
       for (;;) {
         const pres = await stripe.paymentIntents.search({ query: `status:"${status}" AND metadata["purpose"]:"students-billing" AND created>${since}`, limit: 100, ...(ppage ? { page: ppage } : {}) });
+        if (pres.data.length) markTuitionAccount(accountId);
         for (const p of pres.data) if (p.created < earliestPending) earliestPending = p.created;
         if (!pres.has_more || !pres.next_page) break;
         ppage = pres.next_page;
@@ -196,6 +248,7 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
   try {
     for (;;) {
       const res = await stripe.paymentIntents.search({ query, limit: 100, ...(page ? { page } : {}) });
+      if (res.data.length) markTuitionAccount(accountId);
       for (const pi of res.data) {
         scanned++;
         if (pi.created > maxCreated) maxCreated = pi.created;
@@ -248,7 +301,7 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
               occurredAt: new Date(pi.created * 1000),
               idempotencyKey: pi.id,
               memo: null,
-              externalRef: { stripePaymentIntentId: pi.id, stripeChargeId: (pi.latest_charge as string) ?? null, via: 'reconciliation' },
+              externalRef: { stripePaymentIntentId: pi.id, stripeChargeId: (pi.latest_charge as string) ?? null, stripeAccountId: accountId, via: 'reconciliation' },
             },
             shares,
             { userId: null, role: channel, name: 'reconciliation' },
@@ -283,23 +336,7 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
     // Stripe unreachable / search error: keep whatever we recorded, do NOT advance the cursor, and
     // let the next run retry the same window (recording stays idempotent).
     log.error('reconcile scan failed', { error: (e as Error).message });
-    return { ok: true, scanned, recorded, complete: false, unrecordedFamilyIds: [...unrecorded], ranAt };
-  }
-
-  // Resolve autopay runs stuck at 'pending'. This scan is SEPARATE from the succeeded-PI scan above
-  // and is not optional: the scan above only ever sees status:"succeeded", so a run whose PI ended in a
-  // TERMINAL FAILURE was never resolved by anything, stayed 'pending' forever, and the pending-run
-  // guard in chargeFamily then blocked that family from ever being charged again. Silent, and it looks
-  // exactly like "autopay stopped working" months later.
-  const stuck = await resolveStuckRuns(actor);
-
-  // Money given back at Stripe rather than here (a refund made there, a lost dispute). Never blocks the
-  // rest of the pass: it is stateless, so a failure is simply looked at again next time.
-  let returned = 0;
-  try {
-    returned = await recordStripeReturns(stripe);
-  } catch (e) {
-    log.warn('could not check Stripe for refunds and disputes — will retry next pass', { error: (e as Error).message });
+    return { scanned, recorded, complete: false, unrecorded };
   }
 
   // Never advance the cursor to/past a PI that errored on record OR is still pending — cap it strictly
@@ -307,11 +344,9 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
   const holdBelow = Math.min(earliestErrored, earliestPending);
   const nextCursor = pendingOk ? Math.min(maxCreated, holdBelow - 1, Math.max(cursor, nowSec - SEARCH_LAG_SEC)) : cursor;
   // A parent coming back from their bank mid-pass may have moved it further back (payments/inFlight.ts).
-  const stored = Number(getSetting(SETTING_KEYS.reconcileCursor)) || cursor;
-  setSetting(SETTING_KEYS.reconcileCursor, String(stored < cursor ? Math.min(nextCursor, stored) : nextCursor));
-  setSetting(SETTING_KEYS.reconcileLast, JSON.stringify({ ranAt, scanned, recorded, returned, stuckResolved: stuck.resolved }));
-  log.info('reconcile complete', { scanned, recorded, returned, stuckChecked: stuck.checked, stuckResolved: stuck.resolved });
-  return { ok: true, scanned, recorded, complete: true, unrecordedFamilyIds: [...unrecorded], ranAt };
+  const stored = Number(getSetting(cursorKey)) || cursor;
+  setSetting(cursorKey, String(stored < cursor ? Math.min(nextCursor, stored) : nextCursor));
+  return { scanned, recorded, complete: true, unrecorded };
 }
 
 /** The last reconcile run's summary, for the finance UI (null before the first run). */

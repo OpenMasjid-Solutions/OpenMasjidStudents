@@ -11,6 +11,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // The app's days follow the machine's zone until a school picks its own, so the tests pin one.
+    env: { TZ: 'UTC' },
     testTimeout: 30_000,
   },
 });

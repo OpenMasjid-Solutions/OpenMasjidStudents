@@ -54,7 +54,7 @@ import { formatMoney } from '../db/money';
 import { tuitionStats } from '../billing/stats';
 import { getSchoolName } from '../settings';
 import { hasAnyUser } from '../auth/firstRun';
-import { formatDate } from '../settings/dates';
+import { formatDate, localDay, storedDay } from '../settings/dates';
 import { MONTH_NAMES } from '../billing/period';
 import { audit } from '../audit';
 import { makeLog } from '../logger';
@@ -123,7 +123,7 @@ export function statsMessage(asOf: string): string {
   );
   // Worth a line only when it can be wrong: a reconciliation that has never run is the state that
   // silently loses a kiosk payment, and one that ran days ago says the scheduler has stopped.
-  lines.push(s.lastReconcileAt ? `Checked with Stripe: ${formatDate(s.lastReconcileAt.slice(0, 10))}` : 'Checked with Stripe: not yet');
+  lines.push(s.lastReconcileAt ? `Checked with Stripe: ${formatDate(storedDay(s.lastReconcileAt))}` : 'Checked with Stripe: not yet');
 
   // Names are the one thing this must not carry, so say where they are instead.
   if (s.pastDueStudents > 0) lines.push('', 'Open the app to see who is behind.');
@@ -167,7 +167,7 @@ export function registerFabricCommands(app: FastifyInstance): void {
     }
 
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localDay();
       const text = statsMessage(today);
       // The reply itself is never logged — it is a financial summary, and a log is the copy that
       // outlives the conversation (§14). Ids and the outcome only.

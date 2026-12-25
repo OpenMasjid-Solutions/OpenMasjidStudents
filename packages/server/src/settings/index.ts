@@ -10,16 +10,20 @@ import { eq } from 'drizzle-orm';
 import { db } from '../db';
 import { settings } from '../db/schema';
 import { DEFAULT_INVOICE_LABEL } from '../billing/period';
+import { reportedPayUrl } from './connectedApps';
 
 export const SETTING_KEYS = {
   schoolName: 'school_name',
   currency: 'currency',
   externalPayments: 'external_payments', // Donations/Kiosk tuition campaign on/off (§11.2 info.enabled)
-  reconcileCursor: 'stripe_reconcile_cursor', // unix seconds — last reconciled PI created-time (§11.4)
+  // unix seconds — last reconciled PI created-time (§11.4). Suffixed `:<accountId>` since 0.54.0, one per
+  // Stripe account; the bare key is what older versions wrote for the only account they read.
+  reconcileCursor: 'stripe_reconcile_cursor',
   reconcileLast: 'stripe_reconcile_last', // JSON summary of the last reconcile run (for the finance UI)
   // The students an admin has already been told to check, as JSON ids — see `consentCheck` in trpc/admissions.ts.
   consentCheckDismissed: 'consent_check_dismissed',
   // unix seconds — refunds and disputes made at Stripe are recorded from here on (payments/refunds.ts).
+  // Suffixed per account like the cursor above.
   stripeReturnsFrom: 'stripe_returns_from',
   // NOTE: there is deliberately no `smtp` key. Email is OpenMasjidOS's job (POST /api/fabric/email) —
   // it owns the provider and the From address, so this app never holds mail credentials at all. An
@@ -75,6 +79,9 @@ export const SETTING_KEYS = {
   // How dates are written and read across the whole app (0.47.0). Storage stays ISO — see
   // settings/dates.ts for why only the two edges move.
   dateFormat: 'date_format',
+  // The IANA time zone the school keeps (0.54.0). Which DAY it is, and when the daily jobs run. Unset, it is
+  // the server's own clock. See settings/dates.ts `getTimeZone`.
+  timeZone: 'time_zone',
   // JSON — the masjid's own address/phone/email/website, printed on the sheet and the statement and
   // put at the foot of every parent email (0.47.0). Carries `donatePath` too (0.48.0) — see
   // `donationUrl`, which is what a parent is told to type to pay online.
@@ -92,6 +99,8 @@ export const SETTING_KEYS = {
   whatsappSuspect: 'whatsapp_suspect',
   // The color the printed artifacts are ruled in (0.47.0). One hex value; see `getAccentColor`.
   accentColor: 'accent_color',
+  // JSON — when Donations and Kiosk last called, and what their tuition campaign is doing. See connectedApps.ts.
+  connectedApps: 'connected_apps',
   // JSON — WhatsApp (0.50.0): the master switch, the parent pause, the per-event toggles, the country
   // codes and the test student. See `getWhatsApp`; the event CATALOG lives in whatsapp/index.ts.
   whatsapp: 'whatsapp',
@@ -263,6 +272,15 @@ export function setYearViewFeeNote(on: boolean): void {
 
 export function getSetting(key: string): string | null {
   return db.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).get()?.value ?? null;
+}
+
+/** Every stored key that starts with `prefix`, for settings kept one per Stripe account. */
+export function settingKeysWithPrefix(prefix: string): string[] {
+  return db.select({ key: settings.key }).from(settings).all().map((r) => r.key).filter((k) => k.startsWith(prefix));
+}
+
+export function deleteSetting(key: string): void {
+  db.delete(settings).where(eq(settings.key, key)).run();
 }
 
 export function setSetting(key: string, value: string): void {
@@ -818,6 +836,9 @@ export function donationUrl(c: SchoolContact = getSchoolContact()): string {
   // page on this madrasah's own site. Leaning that way on purpose: an office that types "donate" without
   // the slash means the page, and gluing it to nothing would print the single word "donate".
   if (path && path.split('/')[0].includes('.')) return path;
+  // Nothing typed: the donation site has told us where its tuition page is. What the office typed still wins.
+  const reported = path ? null : reportedPayUrl();
+  if (reported) return bare(reported);
   const site = bare(c.website);
   if (!site) return ''; // a path with no site is not an address; print nothing rather than "/donate"
   return path ? `${site}/${path.replace(/^\/+/, '')}` : site;

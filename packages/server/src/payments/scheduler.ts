@@ -3,15 +3,16 @@
 /**
  * In-process schedulers (CLAUDE.md §7, §13.3, §11.4). The daily autopay run + the daily Stripe
  * reconciliation safety net. Best-effort — a failed tick logs and the next tick recovers (the
- * autopay due-date query and reconciliation are both stateless/idempotent). Started only when the
- * platform + Stripe are wired in; a standalone install schedules nothing.
+ * autopay due-date query and reconciliation are both stateless/idempotent). A standalone install runs only
+ * the jobs that need no platform. Every hour below is on the SCHOOL'S clock (settings/dates.ts).
  */
 import { Cron } from 'croner';
 import { fabricConfigured } from '../config';
 import { makeLog } from '../logger';
+import { getTimeZone, localDay, localTime } from '../settings/dates';
 import { alertAutopayProblem, autopayDue, runAutopay, runAutopayNotice, runCardExpiryNotice } from './autopay';
 import { reconcile } from './reconcile';
-import { refreshSiteInfo } from '../fabric/platform';
+import { refreshMailStatus, refreshSiteInfo } from '../fabric/platform';
 import { writeSnapshot } from '../db/snapshot';
 import { runAutoInvoice } from '../billing/autoInvoice';
 import { runPastDue } from '../billing/pastDue';
@@ -21,11 +22,8 @@ import { checkSuspectWindows } from '../whatsapp/suspect';
 
 const log = makeLog('scheduler');
 let started = false;
-
-/** ISO date (UTC) for "today". */
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+/** For the every-few-minutes jobs. On a server whose `TZ` has clock changes, croner can spin in the hour that repeats. */
+const UTC = { timezone: 'UTC' };
 
 /**
  * RECONCILE, THEN CHARGE. A parent who paid and closed the tab is recorded only by reconciliation, so
@@ -33,7 +31,7 @@ function todayIso(): string {
  * today: a day late is fixable and a double charge is not. The office is told only if somebody was due.
  */
 export async function reconcileThenAutopay(today: string): Promise<{ attempted: number }> {
-  const r = await reconcile({ userId: null, role: 'system', name: 'reconciliation' });
+  const r = await reconcile(reconcileActor);
   if (!r.ok || !r.complete) {
     const due = autopayDue(today).map((d) => d.familyId);
     log.error('autopay skipped — reconciliation did not finish', { due: due.length });
@@ -43,6 +41,138 @@ export async function reconcileThenAutopay(today: string): Promise<{ attempted: 
   return runAutopay(today, r.unrecordedFamilyIds);
 }
 
+const reconcileActor = { userId: null, role: 'system', name: 'reconciliation' };
+
+export interface DailyJob {
+  name: string;
+  /** `HH:MM` on the SCHOOL'S clock. */
+  at: string;
+  /** Every output of this job is an email or a Stripe call, so without the platform there is nothing to run. */
+  needsFabric?: boolean;
+  run: (today: string) => void | Promise<void>;
+}
+
+/**
+ * THE DAY'S WORK, and the order is the point: bills, then cash arrangements, then cards, then the check with
+ * Stripe, then chasing. Each step assumes the one above it has run.
+ */
+export const DAILY_JOBS: DailyJob[] = [
+  // The job itself decides whether today is the configured day, whether the month is inside the school year,
+  // and whether it already ran for this period, so a missed day is caught up. Pure local billing: a
+  // standalone install gets it too.
+  {
+    name: 'auto invoice',
+    at: '02:00',
+    run: () => {
+      const r = runAutoInvoice();
+      if (r.ran) log.info('auto invoice run', { periodKey: r.periodKey, created: r.created });
+    },
+  },
+  /**
+   * STANDING PAYMENTS (0.51.0-dev.15): the offline arrangements an office set up, cash on the first or a
+   * monthly bank transfer. BEFORE autopay and the past-due chase: a family with a cash arrangement must be
+   * recorded as paid before their card is charged or anybody chases them. Pure local billing, like the above.
+   */
+  {
+    name: 'standing payments',
+    at: '05:00',
+    run: () => {
+      const r = runStanding();
+      if (r.recorded) log.info('standing payments run', { recorded: r.recorded, skipped: r.skipped });
+    },
+  },
+  // Catch up with Stripe, then charge every autopay-ON family whatever is still due.
+  {
+    name: 'autopay',
+    at: '06:00',
+    needsFabric: true,
+    run: async (today) => {
+      const r = await reconcileThenAutopay(today);
+      log.info('autopay run complete', { attempted: r.attempted });
+    },
+  },
+  // Reconcile AGAIN, an hour after autopay: it settles any of this morning's charges whose outcome was
+  // unclear, so nobody who has paid is chased at 08:00 (§11.4).
+  {
+    name: 'reconcile',
+    at: '07:00',
+    needsFabric: true,
+    run: async () => {
+      const r = await reconcile(reconcileActor);
+      if (r.ok) log.info('reconcile run complete', { scanned: r.scanned, recorded: r.recorded });
+    },
+  },
+  // The job itself decides whether anything is overdue, whether the grace period has passed, and whether
+  // each household is due another reminder, so a missed day costs nothing.
+  {
+    name: 'past due',
+    at: '08:00',
+    needsFabric: true,
+    run: async (today) => {
+      await runPastDue(today);
+    },
+  },
+  // "We'll charge your card on Tuesday" (0.50.0). AFTER the autopay run, deliberately: a household charged
+  // this morning must not then be told a charge is coming, and the notice looks three days ahead so the two
+  // never describe the same invoice. On the FIRST of the month it also warns about a card about to expire,
+  // which is the whole of that job's idempotency: at most two notices per card, never a daily nag.
+  {
+    name: 'autopay notices',
+    at: '09:00',
+    needsFabric: true,
+    run: async (today) => {
+      await runAutopayNotice(today);
+      if (today.endsWith('-01')) await runCardExpiryNotice(today);
+    },
+  },
+];
+
+/** The last school day each job ran for. */
+const lastRan = new Map<string, string>();
+
+/**
+ * Run a job at most ONCE per school day, and never for a day before one it has already done.
+ *
+ * Changing the time zone can bring 6 o'clock round twice in one morning, or take the calendar back a day. The
+ * money has guards of its own (`autopay_runs` is UNIQUE on family and day); this also stops a second message.
+ */
+export async function runDaily(job: DailyJob, now = new Date()): Promise<void> {
+  const today = localDay(now);
+  const last = lastRan.get(job.name);
+  if (last && today <= last) return;
+  lastRan.set(job.name, today);
+  try {
+    await job.run(today);
+  } catch (e) {
+    log.error(`${job.name} run failed`, { error: (e as Error).message });
+  }
+}
+
+let lastTick: Date | null = null;
+
+/**
+ * Start every job whose time has come since the last look, on the school's clock. Called once a minute.
+ *
+ * Not croner's own `timezone` option: in the hour that repeats when the clocks go back it can answer with a
+ * time already past (and spin), or miss a 2 AM job for the night. Asking "has 02:00 gone by?" also covers the
+ * night 02:00 does not exist. The first look after a restart starts nothing: a restart at noon must not send
+ * the morning's messages again.
+ */
+export function tickDaily(now = new Date(), jobs: DailyJob[] = DAILY_JOBS): Promise<void[]> {
+  const since = lastTick ?? now;
+  lastTick = now;
+  const today = localDay(now);
+  const stamp = (at: Date) => `${localDay(at)} ${localTime(at)}`;
+  const due = jobs.filter((j) => (!j.needsFabric || fabricConfigured()) && stamp(since) < `${today} ${j.at}` && `${today} ${j.at}` <= stamp(now));
+  return Promise.all(due.map((j) => runDaily(j, now)));
+}
+
+/** For tests: forget what has run. */
+export function _resetDailyForTest(): void {
+  lastTick = null;
+  lastRan.clear();
+}
+
 export function startSchedulers(): void {
   if (started) return;
 
@@ -50,7 +180,7 @@ export function startSchedulers(): void {
   // It protects the data whether or not the platform is wired in — and a standalone install is
   // arguably the one that most needs it, since nobody else is looking after its data. Every 30
   // minutes; a snapshot is a read transaction, so writers are unaffected.
-  new Cron('*/30 * * * *', () => {
+  new Cron('*/30 * * * *', UTC, () => {
     const r = writeSnapshot();
     if (!r.ok) log.warn('db snapshot failed', { error: r.error });
   });
@@ -59,107 +189,30 @@ export function startSchedulers(): void {
   const first = writeSnapshot();
   if (!first.ok) log.warn('initial db snapshot failed', { error: first.error });
 
-  // Invoice auto-generation, also OUTSIDE the fabricConfigured() guard: it is pure local billing and
-  // needs no platform at all, so a standalone install gets it too. Daily at 02:00, and the job itself
-  // decides whether today is the configured day, whether the month is inside the school year, and
-  // whether it has already run for this period — so a missed day is caught up rather than skipped.
-  new Cron('0 2 * * *', () => {
-    try {
-      const r = runAutoInvoice();
-      if (r.ran) log.info('auto invoice run', { periodKey: r.periodKey, created: r.created });
-    } catch (e) {
-      log.error('auto invoice run failed', { error: (e as Error).message });
-    }
-  });
+  // Bills, autopay, reminders: DAILY_JOBS.
+  void tickDaily();
+  setInterval(() => void tickDaily(), 60_000);
+  log.info('daily jobs scheduled', { timezone: getTimeZone() });
 
-  /**
-   * STANDING PAYMENTS, daily at 05:00 (0.51.0-dev.15) — the offline arrangements an office set up: cash
-   * on the first, a monthly bank transfer. `billing/standingPayments.ts` decides what each records.
-   *
-   * BEFORE the 06:00 autopay run and the 08:00 past-due chase, and that order is the point. A family with
-   * a standing cash arrangement must be recorded as paid before anything chases them for it, and before a
-   * saved card is charged for a bill the cash has now covered. Getting this wrong would double-collect.
-   *
-   * OUTSIDE the `fabricConfigured` guard, deliberately, and for the same reason auto-invoicing is: this is
-   * pure local billing. It writes ledger rows from the masjid's own data, sends nothing, and needs no
-   * platform — so a standalone install gets it too, where an office would otherwise be keying the same
-   * payment in every month with no way to automate it. (The jobs below the guard are there because every
-   * one of their outputs is an email or a Stripe call.)
-   */
-  new Cron('0 5 * * *', () => {
-    try {
-      const r = runStanding();
-      if (r.recorded) log.info('standing payments run', { recorded: r.recorded, skipped: r.skipped });
-    } catch (e) {
-      log.error('standing payments run failed', { error: (e as Error).message });
-    }
-  });
-
-  // Past due, daily at 08:00 — AFTER reconciliation (07:00), deliberately: a card payment whose webhook
-  // was lost is recovered at 07:00, and chasing that family an hour earlier would be this app's fault.
-  // The job itself decides whether anything is overdue, whether the grace period has passed, and whether
-  // each household is due another reminder, so a missed day costs nothing.
-  //
-  // Inside the fabric guard, unlike auto-invoicing: every output of this job is an email, and a
-  // standalone install has no transport to send one with (mail is OpenMasjidOS's, §12).
   if (!fabricConfigured()) {
     started = true;
-    log.info('schedulers started (standalone — snapshot + auto invoicing only)');
+    log.info('schedulers started (standalone — snapshot, invoices and standing payments only)');
     return;
   }
-  new Cron('0 8 * * *', async () => {
-    try {
-      await runPastDue(todayIso());
-    } catch (e) {
-      log.error('past due run failed', { error: (e as Error).message });
-    }
-  });
   started = true;
-  // Daily at 06:00 — catch up with Stripe, then charge every autopay-ON family whatever is still due.
-  new Cron('0 6 * * *', async () => {
-    try {
-      const r = await reconcileThenAutopay(todayIso());
-      log.info('autopay run complete', { attempted: r.attempted });
-    } catch (e) {
-      log.error('autopay run failed', { error: (e as Error).message });
-    }
-  });
-  // Daily at 09:00 — "we'll charge your card on Tuesday" (0.50.0). AFTER the 06:00 run, deliberately:
-  // a household charged this morning must not then be told a charge is coming, and the notice looks
-  // three days ahead so the two never describe the same invoice. Stateless — see `autopayUpcoming`.
-  //
-  // On the FIRST of the month it also warns about a card that is about to expire, which is the whole
-  // of that job's idempotency: at most two notices per card, never a daily nag.
-  new Cron('0 9 * * *', async () => {
-    const today = todayIso();
-    try {
-      await runAutopayNotice(today);
-      if (today.endsWith('-01')) await runCardExpiryNotice(today);
-    } catch (e) {
-      log.error('autopay notices failed', { error: (e as Error).message });
-    }
-  });
-  // Daily at 07:00 — reconcile AGAIN, an hour after autopay: it settles any of this morning's charges whose
-  // outcome was unclear, so nobody who has paid is chased at 08:00 (§11.4).
-  new Cron('0 7 * * *', async () => {
-    try {
-      const r = await reconcile({ userId: null, role: 'system', name: 'reconciliation' });
-      if (r.ok) log.info('reconcile run complete', { scanned: r.scanned, recorded: r.recorded });
-    } catch (e) {
-      log.error('reconcile run failed', { error: (e as Error).message });
-    }
-  });
   // Every 15 minutes — re-ask the platform for our public URL (manifest `domain: true`). It changes
   // when an admin turns on Remote access, renames the path, or sets a custom domain, and an invite
   // minted with a stale base is a dead link in someone's inbox. Cheap, fail-soft, no PII.
-  new Cron('*/15 * * * *', async () => {
+  new Cron('*/15 * * * *', UTC, async () => {
     await refreshSiteInfo();
+    await refreshMailStatus();
   });
+  void refreshMailStatus();
   // Every 15 minutes — re-ask whether WhatsApp can send (0.50.0). The gateway is a linked PHONE: it
   // goes offline when the handset does, it can be unlinked, and the number can be restricted, none of
   // which produces an event we would hear about. Keeping the answer warm means a send never pays for a
   // status hop and the settings screen tells the truth without an admin pressing anything.
-  new Cron('*/15 * * * *', async () => {
+  new Cron('*/15 * * * *', UTC, async () => {
     await refreshWhatsAppStatus();
   });
   // …and once at boot. A cron's first tick is a quarter of an hour away, and until it came the cache
@@ -172,7 +225,7 @@ export function startSchedulers(): void {
   // day of our traffic is capped at 60 messages, so the race is gone and a quarter of an hour is the
   // right trade for an admin refreshing a log. It no-ops in one cheap check when the platform cannot
   // report outcomes at all.
-  new Cron('*/15 * * * *', async () => {
+  new Cron('*/15 * * * *', UTC, async () => {
     try {
       await refreshWhatsappOutcomes();
     } catch (e) {
@@ -193,7 +246,7 @@ export function startSchedulers(): void {
    * always an empty array, and what it feeds is a banner a person reads, not an automatic resend.
    * Polling right after a batch send would be worse than useless, since the window would not exist yet.
    */
-  new Cron('7 * * * *', async () => {
+  new Cron('7 * * * *', UTC, async () => {
     try {
       await checkSuspectWindows();
     } catch (e) {
@@ -206,7 +259,7 @@ export function startSchedulers(): void {
 
   // Weekly — trim the WhatsApp queue log. It is an operational trail, not a record anybody bills from
   // (and it holds no message bodies), so an install running for years should not carry every line.
-  new Cron('0 3 * * 0', () => {
+  new Cron('0 3 * * 0', UTC, () => {
     try {
       const removed = pruneWhatsappLog();
       if (removed) log.info('whatsapp log pruned', { removed });

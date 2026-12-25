@@ -28,6 +28,7 @@ import { listSchools } from '../schools';
 import { generateForPeriod } from './invoices';
 import { schoolYearMonths } from './schoolYear';
 import { getSetting, setSetting, SETTING_KEYS, getAutoInvoice, getBillingStartPeriod, getInvoiceLabelTemplate } from '../settings';
+import { localDay } from '../settings/dates';
 import { periodBefore, resolveInvoiceLabel } from './period';
 import { alertStaff } from '../alerts';
 import { makeLog } from '../logger';
@@ -43,14 +44,10 @@ export interface AutoInvoiceResult {
   created?: number;
 }
 
-/** `YYYY-MM` for a date, in local time — the same key `generateForPeriod` uses. */
-function periodKeyOf(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-
-/** Days in the month `d` falls in. */
-function daysInMonth(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+/** Days in a `YYYY-MM` month. */
+function daysInMonth(periodKey: string): number {
+  const [y, m] = periodKey.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
 /** Schools the job answers for: every active one, and any other that still has children in it. */
@@ -82,7 +79,8 @@ export function runAutoInvoice(today = new Date()): AutoInvoiceResult {
   const cfg = getAutoInvoice();
   if (!cfg.enabled) return { ran: false, reason: 'disabled' };
 
-  const periodKey = periodKeyOf(today);
+  const day = localDay(today);
+  const periodKey = day.slice(0, 7);
   // Each school against its OWN calendar: a hifz program may run through a summer the maktab does not.
   const schools = billedSchools().map((s) => {
     let reason: AutoInvoiceResult['reason'];
@@ -106,8 +104,8 @@ export function runAutoInvoice(today = new Date()): AutoInvoiceResult {
   if (floor && periodBefore(periodKey, floor)) return { ran: false, reason: 'before_start', periodKey };
 
   // Clamped so "the 31st" still fires in a 28-day month.
-  const dueDay = Math.min(cfg.day, daysInMonth(today));
-  if (today.getDate() < dueDay) return { ran: false, reason: 'too_early', periodKey };
+  const dueDay = Math.min(cfg.day, daysInMonth(periodKey));
+  if (Number(day.slice(8)) < dueDay) return { ran: false, reason: 'too_early', periodKey };
 
   const due = teaching.filter((s) => lastFor(s.id) !== periodKey).map((s) => s.id);
   if (!due.length) return { ran: false, reason: 'already_done', periodKey };
@@ -117,7 +115,7 @@ export function runAutoInvoice(today = new Date()): AutoInvoiceResult {
   // a differently-worded one on any month the job ran.
   const label = resolveInvoiceLabel(getInvoiceLabelTemplate(), periodKey);
   const dueDate = cfg.dueDay
-    ? `${periodKey}-${String(Math.min(cfg.dueDay, daysInMonth(today))).padStart(2, '0')}`
+    ? `${periodKey}-${String(Math.min(cfg.dueDay, daysInMonth(periodKey))).padStart(2, '0')}`
     : null;
 
   const r = generateForPeriod({ periodKey, label, dueDate, periodKind: 'month' }, due);

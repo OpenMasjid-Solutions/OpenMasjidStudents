@@ -64,6 +64,12 @@ export interface StripeAccountRef {
  * or it's an older platform without the endpoint. Never throws.
  */
 export async function fetchStripeAccounts(): Promise<StripeAccountRef[]> {
+  return (await listStripeAccounts()) ?? [];
+}
+
+/** The same list, but `null` when the platform could not be asked: "no accounts" and "no answer" are not the
+ *  same thing to a check about to charge somebody (payments/stripe.ts `tuitionAccounts`). */
+export async function listStripeAccounts(): Promise<StripeAccountRef[] | null> {
   if (!fabricConfigured()) return [];
   try {
     const ctrl = new AbortController();
@@ -74,14 +80,14 @@ export async function fetchStripeAccounts(): Promise<StripeAccountRef[]> {
       redirect: 'error',
     });
     clearTimeout(timer);
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const j = (await res.json().catch(() => null)) as { accounts?: unknown } | null;
-    const list = Array.isArray(j?.accounts) ? j!.accounts : [];
-    return list
+    if (!Array.isArray(j?.accounts)) return null;
+    return j.accounts
       .filter((a): a is Record<string, unknown> => !!a && typeof a === 'object' && typeof (a as { id?: unknown }).id === 'string')
       .map((a) => ({ id: String(a.id), label: typeof a.label === 'string' && a.label ? a.label.slice(0, 80) : String(a.id) }));
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -142,6 +148,70 @@ export function cachedPublicUrl(): string {
 
 // ── Email via the platform (manifest `email: true`) ───────────────────────────
 /**
+ * The dashboard's address as THIS browser can open it, or null when there is none. `omosBaseUrl` is the
+ * address this container uses, which no phone can reach, so only its scheme and port are borrowed.
+ */
+export function dashboardUrl(headers: Record<string, string | string[] | undefined>, origin: 'lan' | 'tunnel'): string | null {
+  if (!fabricConfigured()) return null;
+  const host = String(headers['x-forwarded-host'] ?? headers.host ?? '').split(',')[0]!.trim();
+  try {
+    const here = new URL(`https://${host}`);
+    if (origin === 'tunnel') return `https://${here.host}/`; // the remote dashboard is at the root of our own address
+    const os = new URL(config.omosBaseUrl);
+    return `${os.protocol}//${here.hostname}${os.port ? `:${os.port}` : ''}/`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Can OpenMasjidOS really send mail? Being connected to it says nothing: a masjid may never have set up a
+ * provider, and "Email is set up" was a claim we had not checked.
+ *   ready           it told us so, or it has just sent one
+ *   not-configured  it told us so
+ *   unknown         nobody has asked it to send yet, and this version cannot say
+ */
+export type MailStatus = 'ready' | 'not-configured' | 'unknown' | 'no-platform';
+/** What the last real send taught us. Overrides nothing the platform says outright. */
+let learned: 'ready' | 'not-configured' | null = null;
+let asked: { at: number; configured: boolean | null } | null = null;
+const MAIL_STATUS_TTL_MS = 60_000;
+
+/** Ask the platform (`GET /api/fabric/email` → `{ configured }`). Older versions have no such route. */
+export async function refreshMailStatus(): Promise<MailStatus> {
+  if (fabricConfigured() && !(asked && Date.now() - asked.at < MAIL_STATUS_TTL_MS)) {
+    let configured: boolean | null = null;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4000);
+      const res = await fetch(`${config.omosBaseUrl}/api/fabric/email`, { headers: { 'X-OpenMasjid-App-Secret': config.omosAppSecret }, signal: ctrl.signal, redirect: 'error' });
+      const j = res.ok ? ((await res.json().catch(() => null)) as { configured?: unknown } | null) : null;
+      clearTimeout(timer);
+      if (typeof j?.configured === 'boolean') configured = j.configured;
+    } catch {
+      /* not answering is "unknown", not "no" */
+    }
+    asked = { at: Date.now(), configured };
+  }
+  return mailStatus();
+}
+
+/** The last answer. Sync, so a sender can ask without a network hop. */
+export function mailStatus(): MailStatus {
+  if (!fabricConfigured()) return 'no-platform';
+  if (asked && asked.configured !== null) return asked.configured ? 'ready' : 'not-configured';
+  return learned ?? 'unknown';
+}
+
+/** The platform says outright that it has no mail provider, so a send could only fail. */
+export const mailKnownOff = (): boolean => asked?.configured === false;
+
+export function _resetMailStatusForTest(): void {
+  learned = null;
+  asked = null;
+}
+
+/**
  * Send one transactional email through the masjid's OpenMasjidOS mail provider. This is the ONLY way
  * this app sends mail — it has no SMTP of its own and holds no mail credentials; the OS owns the
  * provider and the From address, so a masjid configures email once, there.
@@ -176,7 +246,11 @@ export async function sendPlatformEmail(to: string, subject: string, text: strin
       return false;
     }
     const j = (await res.json().catch(() => null)) as { sent?: unknown; reason?: unknown } | null;
-    if (j?.sent === true) return true;
+    if (j?.sent === true) {
+      learned = 'ready';
+      return true;
+    }
+    if (j?.reason === 'not_configured') learned = 'not-configured';
     log.warn('platform email not sent', { reason: typeof j?.reason === 'string' ? j.reason : 'unknown' });
     return false;
   } catch {

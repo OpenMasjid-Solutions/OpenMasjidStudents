@@ -49,7 +49,7 @@ import { audit } from '../audit';
 import { sendTestToHousehold } from '../mail/notify';
 import { acknowledgeSuspect, checkSuspectWindows, suspectSummary } from '../whatsapp/suspect';
 import { getCurrency, getSchoolName } from '../settings';
-import { formatDate } from '../settings/dates';
+import { formatDate, localDay } from '../settings/dates';
 import { formatMoney } from '../db/money';
 import { fabricConfigured } from '../config';
 
@@ -304,7 +304,7 @@ export const whatsappRouter = router({
    */
   textsGet: adminProcedure.query(() => {
     const sample = testFamilyId() ?? db.select({ id: families.id }).from(families).orderBy(asc(families.name)).get()?.id ?? null;
-    const vars = sample ? { ...familyVars(sample), amount: formatMoney(5000, getCurrency()), due: formatDate(new Date().toISOString().slice(0, 10)) } : null;
+    const vars = sample ? { ...familyVars(sample), amount: formatMoney(5000, getCurrency()), due: formatDate(localDay()) } : null;
     return {
       keys: [...WA_TEXT_KEYS],
       defaults: WA_TEXT_DEFAULTS,

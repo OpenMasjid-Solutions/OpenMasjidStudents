@@ -36,6 +36,7 @@
  *
  * Memory is bounded either way, which is what the eviction was for.
  */
+import { localDay } from '../settings/dates';
 export interface LimiterOpts {
   maxFailures?: number;
   windowMs?: number;
@@ -230,11 +231,11 @@ export class DailyCeiling {
 
   /** Today's count without consuming one — for a screen that reports how close the install is. */
   usedOn(now = Date.now()): number {
-    return new Date(now).toISOString().slice(0, 10) === this.day ? this.count : 0;
+    return localDay(new Date(now)) === this.day ? this.count : 0;
   }
 
   allow(max: number, now = Date.now()): boolean {
-    const day = new Date(now).toISOString().slice(0, 10);
+    const day = localDay(new Date(now));
     if (day !== this.day) {
       this.day = day;
       this.count = 0;

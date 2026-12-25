@@ -41,7 +41,7 @@ import {
   setEmailContactLine,
 } from './templates';
 import { portalBase } from '../auth/invites';
-import { sendPlatformEmail } from '../fabric/platform';
+import { mailKnownOff, sendPlatformEmail } from '../fabric/platform';
 import { familyRecipients, familyVars, notifyFamily, notifyGuardian } from '../whatsapp';
 import { onboardingWhatsApp, renderOnboarding } from '../people/onboarding';
 import { admissionsTextPlain } from '../admissions/text';
@@ -77,7 +77,7 @@ export interface MailOutcome {
  * out for certain.
  */
 export function mailAvailable(): boolean {
-  return fabricConfigured();
+  return fabricConfigured() && !mailKnownOff();
 }
 
 /**

@@ -20,10 +20,11 @@ import { schoolYearMonths } from '../billing/schoolYear';
 import { yearCellsFor, type YearCell } from '../billing/yearCells';
 import { listSchools } from '../schools';
 import { formatMoney, MIN_PAYMENT_CENTS } from '../db/money';
-import { getCurrency, getProcessingFee, getWhatsApp } from '../settings';
+import { donationUrl, getCurrency, getExternalPaymentsEnabled, getProcessingFee, getWhatsApp } from '../settings';
+import { localDay, storedDay } from '../settings/dates';
 import { maskNumber, toE164 } from '../whatsapp/numbers';
 import { parentFamilyIds, assertFamilyAccess } from './familyAccess';
-import { stripeClient, stripeReady, publishableKey } from '../payments/stripe';
+import { stripeAccountId, stripeClient, stripeReady, publishableKey } from '../payments/stripe';
 import { feeMetadata, feeQuote, netOfIntent } from '../payments/fees';
 import { holdReconcileBelow, inFlightPayment } from '../payments/inFlight';
 import { describePaymentMethod, feeKindOf, repairPaymentMethods, resequenceMethods } from '../payments/methods';
@@ -140,7 +141,7 @@ export const portalRouter = router({
   myFamily: parentProcedure.query(({ ctx }) => {
     const currency = getCurrency();
     const famIds = parentFamilyIds(ctx);
-    if (!famIds.length) return { currency, families: [] as FamilyView[] };
+    if (!famIds.length) return { currency, families: [] as FamilyView[], donateUrl: '' };
 
     const list: FamilyView[] = famIds.map((fid) => {
       const fam = db.select({ id: families.id, name: families.name }).from(families).where(eq(families.id, fid)).get();
@@ -193,7 +194,7 @@ export const portalRouter = router({
       // WHAT each payment was for (0.48.0) — derived from its allocations, so it says what the money is
       // doing now rather than what it was described as on the day (billing/paidFor.ts).
       const forWhat = paidForByPayment(db, rawPays.map((p) => p.id));
-      const pays = rawPays.map((p) => ({ ...p, paidFor: forWhat.get(p.id) ?? { labels: [], more: 0, advance: true } }));
+      const pays = rawPays.map((p) => ({ ...p, occurredOn: storedDay(p.occurredAt), paidFor: forWhat.get(p.id) ?? { labels: [], more: 0, advance: true } }));
       return {
         id: fid,
         name: fam?.name ?? '',
@@ -203,7 +204,7 @@ export const portalRouter = router({
         payments: pays,
       };
     });
-    return { currency, families: list };
+    return { currency, families: list, donateUrl: getExternalPaymentsEnabled() ? donationUrl() : '' };
   }),
 
   /** Whether card payments are available + the publishable key for Stripe Elements (§13.1/§13.2). */
@@ -347,7 +348,7 @@ export const portalRouter = router({
     }
     const succeeded = pi.status === 'succeeded';
     // Not settled yet: make sure the daily check still looks at it when it does (payments/inFlight.ts).
-    if (!succeeded) holdReconcileBelow(pi.created);
+    if (!succeeded) holdReconcileBelow(pi.created, { accountId: stripeAccountId() ?? '', primary: true });
     // Already recorded (a double-submit, or reconciliation got there first)? Then do nothing at all —
     // asking BEFORE deriving a split is what makes this idempotent, since `splitAcrossFamily` reads
     // the invoices the first attempt already paid down and would otherwise derive a second, different
@@ -372,7 +373,7 @@ export const portalRouter = router({
       const chosen = lineShares(input.familyId, input.lines ?? [], amount);
       const shares = chosen ?? splitAcrossFamily(input.familyId, amount);
       const res = recordSplit(
-        { channel: 'portal', occurredAt: new Date(), idempotencyKey: pi.id, memo: null, externalRef: { stripePaymentIntentId: pi.id, stripeChargeId: (pi.latest_charge as string) ?? null } },
+        { channel: 'portal', occurredAt: new Date(), idempotencyKey: pi.id, memo: null, externalRef: { stripePaymentIntentId: pi.id, stripeChargeId: (pi.latest_charge as string) ?? null, stripeAccountId: stripeAccountId() } },
         shares,
         { userId: ctx.session.userId ?? null, role: 'portal', name: 'portal' },
       );
@@ -693,5 +694,5 @@ type FamilyView = {
   }[];
   /** `paidFor` is what the money settled, derived from its allocations (billing/paidFor.ts) — the
    *  portal's history says what a payment was for, not only how much it was. */
-  payments: { id: string; studentId: string; amountCents: number; channel: string; occurredAt: Date; memo: string | null; reversalOf: string | null; paidFor: PaidFor }[];
+  payments: { id: string; studentId: string; amountCents: number; channel: string; occurredAt: Date; occurredOn: string; memo: string | null; reversalOf: string | null; paidFor: PaidFor }[];
 };

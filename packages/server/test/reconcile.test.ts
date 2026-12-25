@@ -159,7 +159,7 @@ describe('reconcile — with mocked Stripe search', () => {
     expect(r).toMatchObject({ scanned: 2, recorded: 2 });
   });
 
-  const cursorVal = () => app.dbmod.db.select().from(settings).where(eq(settings.key, 'stripe_reconcile_cursor')).get()?.value;
+  const cursorVal = () => app.dbmod.db.select().from(settings).where(eq(settings.key, 'stripe_reconcile_cursor:acct_test')).get()?.value;
 
   it('holds the cursor below a still-pending PI so its later success is never skipped', async () => {
     const familyId = await familyWithInvoice();

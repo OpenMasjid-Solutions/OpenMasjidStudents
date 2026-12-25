@@ -16,12 +16,14 @@ import { ONBOARDING_DEFAULTS, ONBOARDING_KEYS, ONBOARDING_MAX, ONBOARDING_TAGS, 
 import { testFamilyId } from '../settings/testStudent';
 import { familyVars } from '../whatsapp';
 import { dueForChasing, pastDueFamilies, runPastDue } from '../billing/pastDue';
-import { DATE_FORMATS, DATE_FORMAT_SAMPLES, getDateFormat, setDateFormat } from '../settings/dates';
+import { DATE_FORMATS, DATE_FORMAT_SAMPLES, getChosenTimeZone, getDateFormat, getTimeZone, isTimeZone, localDay, setDateFormat, setTimeZone } from '../settings/dates';
 import { ALERT_EVENTS, defaultEvents, listRecipients, sendAlertTest, type AlertEvent } from '../alerts';
 import { audit } from '../audit';
 import { mailAvailable, sendTestEmail } from '../mail/notify';
 import { portalBase } from '../auth/invites';
-import { cachedPublicUrl } from '../fabric/platform';
+import { cachedPublicUrl, dashboardUrl, mailStatus, refreshMailStatus } from '../fabric/platform';
+import { tuitionReady } from '../fabric/provider';
+import { connectedApps } from '../settings/connectedApps';
 import { fabricConfigured, config } from '../config';
 import { stripeReady, stripeAccountId, loadStripeKeys } from '../payments/stripe';
 import { abandonRun, pendingRuns } from '../payments/autopay';
@@ -51,6 +53,11 @@ export const settingsRouter = router({
     donateUrl: donationUrl(),
     dateFormat: getDateFormat(),
     accentColor: getAccentColor(),
+    /** The school's own time (0.54.0): when the nightly jobs run, and what day "today" is. */
+    timeZone: getTimeZone(),
+    /** False while it is only the server's own zone, which on a masjid's box is very often plain UTC. */
+    timeZoneChosen: getChosenTimeZone() !== null,
+    timeZones: [...new Set([getTimeZone(), 'UTC', ...Intl.supportedValuesOf('timeZone')])].sort(),
     /** Rendered samples, so the settings screen shows each option rather than naming it. */
     dateFormats: DATE_FORMATS.map((f) => ({ value: f, sample: DATE_FORMAT_SAMPLES[f] })),
   })),
@@ -66,7 +73,24 @@ export const settingsRouter = router({
     dateFormat: getDateFormat(),
     accentColor: getAccentColor(),
     currency: getCurrency(),
+    /** The school's day, for a payment form's default date: the browser's own "today" was the UTC one. */
+    today: localDay(),
+    timeZone: getTimeZone(),
   })),
+
+  /**
+   * Donations and Kiosk: when each last called, and whether its tuition campaign is showing (0.54.0).
+   * `readyForTuition` is the same answer they are given, so the screen can say why nothing is showing.
+   */
+  connectedApps: adminProcedure.query(() => ({
+    apps: connectedApps(),
+    readyForTuition: tuitionReady(),
+    platform: fabricConfigured(),
+  })),
+
+  /** The OpenMasjidOS dashboard, for the account menu and the "set this up in OpenMasjidOS" hints. ADMIN ONLY:
+   *  finance and parents have no account there and must not be shown a door to it. */
+  dashboardUrl: adminProcedure.query(({ ctx }) => ({ url: dashboardUrl(ctx.req.headers, ctx.origin) })),
 
   /**
    * Upload (or clear, with `null`) the school logo — it goes on printed statements and every
@@ -94,6 +118,7 @@ export const settingsRouter = router({
         selfRegistration: z.boolean().optional(),
         externalPayments: z.boolean().optional(),
         dateFormat: z.enum(DATE_FORMATS).optional(),
+        timeZone: z.string().max(64).refine(isTimeZone, 'Choose a time zone from the list.').optional(),
         /** Bounded well below anything a printed footer could hold — this lands on a sheet, not in a CRM. */
         contact: z
           .object({
@@ -115,6 +140,7 @@ export const settingsRouter = router({
       if (input.selfRegistration !== undefined) setSetting(SETTING_KEYS.selfRegistration, input.selfRegistration ? '1' : '0');
       if (input.externalPayments !== undefined) setSetting(SETTING_KEYS.externalPayments, input.externalPayments ? '1' : '0');
       if (input.dateFormat !== undefined) setDateFormat(input.dateFormat);
+      if (input.timeZone !== undefined) setTimeZone(input.timeZone);
       if (input.contact !== undefined) setSchoolContact(input.contact);
       if (input.accentColor !== undefined) setAccentColor(input.accentColor);
       // Key names only — an address and a phone number are the masjid's, but there is no reason to
@@ -229,7 +255,8 @@ export const settingsRouter = router({
    *   - no notification webhook → staff alerts go nowhere
    * Read-only diagnostics; admin OR finance, because finance is who sends invites.
    */
-  linkStatus: adminOrFinanceProcedure.query(() => {
+  linkStatus: adminOrFinanceProcedure.query(async () => {
+    const mail = await refreshMailStatus();
     const base = portalBase();
     const live = cachedPublicUrl();
     return {
@@ -237,8 +264,10 @@ export const settingsRouter = router({
       publicUrl: base,
       /** Where the URL came from — `platform` is authoritative, `env` is the install-time mirror. */
       publicUrlSource: live ? ('platform' as const) : config.omosPublicUrl ? ('env' as const) : ('none' as const),
-      /** We declare `email: true`, so the platform can send for us whenever the Fabric is wired up. */
+      /** Connected to the platform, so it is worth trying a test. Says nothing about whether mail works. */
       platformMail: fabricConfigured(),
+      /** What we actually know about that: see `mailStatus`. */
+      mail,
       mailAvailable: mailAvailable(),
       selfRegistrationOn: getSelfRegistrationEnabled(),
       /** The toggle being on is not enough — the verify link is emailed. */
@@ -293,7 +322,7 @@ export const settingsRouter = router({
     /** May the masjid's webhook name the child on a payment notice (0.51.0-dev.17)? Off by default. */
     webhookNamesStudent: getWebhookNamesStudent(),
     /** Nothing can be delivered without a transport; the UI says so rather than looking broken. */
-    mailAvailable: mailAvailable(),
+    mailAvailable: mailAvailable() && mailStatus() !== 'not-configured',
   })),
 
   /**
@@ -448,7 +477,7 @@ export const settingsRouter = router({
    */
   pastDueGet: adminProcedure.query(() => {
     const cfg = getPastDue();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     const all = pastDueFamilies(today);
     const chase = dueForChasing(today, cfg);
     return {
@@ -530,7 +559,7 @@ export const settingsRouter = router({
    * and facts, not timing.
    */
   pastDueRunNow: adminProcedure.mutation(async ({ ctx }) => {
-    const r = await runPastDue(new Date().toISOString().slice(0, 10), { force: true });
+    const r = await runPastDue(localDay(), { force: true });
     audit(auditActor(ctx), 'settings.pastDueRun', { entity: 'settings', detail: { overdue: r.overdue, emailed: r.emailed, messaged: r.messaged } });
     return r;
   }),
@@ -572,7 +601,8 @@ export const settingsRouter = router({
     if (atRisk && !input.confirmed) {
       throw new TRPCError({ code: 'CONFLICT', message: 'Families have cards saved on the Stripe account you use now. Confirm that you want to switch.' });
     }
-    // Last chance to record payments taken by the old account: after the switch we cannot see it.
+    // Payments the old account has already taken, while it is still the account in use. The daily check
+    // keeps reading it afterwards, for as long as it stays in OpenMasjidOS.
     if (switching && stripeReady()) await reconcile(recordingActor(ctx));
     setChosenStripeAccount(input.accountId);
     const ok = await loadStripeKeys(); // apply the choice now — reload keys for the new account

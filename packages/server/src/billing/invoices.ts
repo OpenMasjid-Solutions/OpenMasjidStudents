@@ -26,7 +26,7 @@ import { rid } from '../db/ids';
 import { refreshStatus, reallocateStudent, invoiceTotal, type Tx } from './ledger';
 import { firstDayOf, isMonthPeriod, IMMEDIATE_PERIOD_PREFIX } from './period';
 import { getCurrency } from '../settings';
-import { formatDate } from '../settings/dates';
+import { formatDate, localDay } from '../settings/dates';
 import { formatMoney } from '../db/money';
 import { givenName } from '../people/names';
 import { sendInvoiceReady } from '../mail/notify';
@@ -360,7 +360,7 @@ export function billChargeNow(chargeId: string, today = new Date()): { invoiceId
   const ts = new Date();
   // Due TODAY: "charge immediately" means payable immediately, and a due date is what makes it visible
   // to autopay, to the past-due chase and to the year-end view of what is outstanding.
-  const dueDate = today.toISOString().slice(0, 10);
+  const dueDate = localDay(today);
   db.transaction((tx) => {
     tx.insert(invoices)
       .values({ id: invId, studentId: c.studentId, label: c.label, periodKey: `${IMMEDIATE_PERIOD_PREFIX}${c.id}`, dueDate, status: 'open', createdAt: ts, updatedAt: ts })

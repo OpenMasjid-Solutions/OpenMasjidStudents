@@ -27,7 +27,7 @@ import { invoiceLines, payableLines } from '../billing/lines';
 import { periodKeyError, reservedPeriodError, periodBefore, isMonthPeriod, CARRY_IN_PERIOD, resolveInvoiceLabel } from '../billing/period';
 import { commitCarryIn, defaultGoLivePeriod, midYearPlan, noteCarryIn } from '../billing/carryIn';
 import { toCsv, csvMoney, csvDate } from '../billing/csv';
-import { isIsoDay } from '../settings/dates';
+import { dayToInstant, isIsoDay, localDay, localMonth, storedDay } from '../settings/dates';
 import { reconcile, reconcileStatus } from '../payments/reconcile';
 import { paidForByPayment } from '../billing/paidFor';
 import { refundTransaction, refundableTransactions, isStripePayment } from '../payments/refunds';
@@ -211,11 +211,10 @@ function invoiceMonthOptions(): { periodKey: string; label: string }[] {
       label: resolveInvoiceLabel('[mon] [year]', m.periodKey),
     }));
   }
-  const now = new Date();
+  const [y, m] = localMonth().split('-').map(Number);
   const out: { periodKey: string; label: string }[] = [];
   for (let i = -6; i <= 6; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
-    const periodKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const periodKey = new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7);
     out.push({ periodKey, label: resolveInvoiceLabel('[mon] [year]', periodKey) });
   }
   return out;
@@ -282,6 +281,7 @@ function paymentRowsFor(studentIds: string[]) {
   // to distrust the ones that do (§15).
   return rows.map((r) => ({
     ...r,
+    occurredOn: storedDay(r.occurredAt),
     byCard: isStripePayment(r.id),
     paidFor: forWhat.get(r.id) ?? { labels: [], more: 0, advance: true },
   }));
@@ -983,7 +983,7 @@ export const billingRouter = router({
       }
 
       audit(auditActor(ctx), 'billing.exportCsv', { entity: 'billing', detail: { dataset: input.dataset, rows: rows.length } });
-      return { dataset: input.dataset, rows: rows.length, filename: `${input.dataset}-${new Date().toISOString().slice(0, 10)}.csv`, csv: toCsv(header, rows) };
+      return { dataset: input.dataset, rows: rows.length, filename: `${input.dataset}-${localDay()}.csv`, csv: toCsv(header, rows) };
     }),
 
   // ── Charge items (the configurable Items tab) ────────────────────────────────
@@ -1341,7 +1341,7 @@ export const billingRouter = router({
       let res;
       try {
         res = recordPayment(
-          { studentId: input.studentId, amountCents: input.amountCents, channel: input.channel, occurredAt: new Date(`${isoDay(input.occurredAt, 'The payment date')}T12:00:00`), idempotencyKey: rid('man'), memo: input.memo || null, directed: input.directed ?? null },
+          { studentId: input.studentId, amountCents: input.amountCents, channel: input.channel, occurredAt: dayToInstant(isoDay(input.occurredAt, 'The payment date')), idempotencyKey: rid('man'), memo: input.memo || null, directed: input.directed ?? null },
           // `recordingActor`, not `auditActor`: this name is stamped on the payment row the office
           // reads back ("who took this cash?"), so it is the person's name rather than their username.
           recordingActor(ctx),

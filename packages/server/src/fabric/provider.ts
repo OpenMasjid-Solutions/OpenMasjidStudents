@@ -31,6 +31,8 @@ import { familyBalance, studentBalance, familyStudentIds, splitAcrossFamily, rec
 import { invoiceLines } from '../billing/lines';
 import { formatMoney, MIN_PAYMENT_CENTS } from '../db/money';
 import { getSchoolName, getCurrency, getExternalPaymentsEnabled } from '../settings';
+import { CAMPAIGN_STATES, noteConsumer } from '../settings/connectedApps';
+import { tuitionAccountId } from '../payments/stripe';
 import { feePolicyForConsumers } from '../payments/fees';
 import { audit } from '../audit';
 import { alertStaff, studentAmounts } from '../alerts';
@@ -72,6 +74,20 @@ function failCode(code: string): void {
       publicText: 'A tuition student-ID lookup was locked after repeated failed attempts.',
     });
   }
+}
+
+/** Which app the platform says is calling. Trusted only after `secretOk`: the core sets it. */
+function callerOf(req: FastifyRequest): string | undefined {
+  const h = req.headers['x-openmasjid-caller-app'];
+  return Array.isArray(h) ? h[0] : h;
+}
+
+/**
+ * May a consumer SHOW the tuition campaign? The office's switch, and somebody to pay for: the switch starts
+ * on, so a fresh install used to advertise a working campaign for "Our Madrasa" with nobody in it.
+ */
+export function tuitionReady(): boolean {
+  return getExternalPaymentsEnabled() && !!db.select({ id: students.id }).from(students).where(eq(students.status, 'active')).limit(1).get();
 }
 
 /** The contract version every response carries. */
@@ -147,6 +163,7 @@ export function registerFabricProvider(app: FastifyInstance): void {
       reply.code(401).send({ error: { code: 'unauthorized', message: 'Invalid app secret.' } });
       return false;
     }
+    noteConsumer(callerOf(req));
     return true;
   };
 
@@ -166,11 +183,22 @@ export function registerFabricProvider(app: FastifyInstance): void {
    */
   app.post('/fabric/billing/info', async (req, reply) => {
     if (!gate(req, reply)) return;
-    const parsed = z.object({ v: V }).safeParse(req.body ?? {});
+    const parsed = z
+      .object({
+        v: V,
+        // What the caller's own tuition campaign is doing (0.54.0, additive). A status report, so a
+        // malformed one is dropped rather than costing the consumer its answer.
+        campaign: z.object({ state: z.enum(CAMPAIGN_STATES), payUrl: z.string().max(300).optional().catch(undefined) }).optional().catch(undefined),
+      })
+      .safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: { code: 'invalid', message: 'Bad request.' } });
+    if (parsed.data.campaign) noteConsumer(callerOf(req), parsed.data.campaign);
+    const stripeAccountId = tuitionAccountId();
     return reply.send({
       v: CONTRACT_V,
-      enabled: getExternalPaymentsEnabled(),
+      enabled: tuitionReady(),
+      // Which OpenMasjidOS vault account tuition belongs in (0.54.0, additive). A reference, NEVER a key.
+      ...(stripeAccountId ? { stripeAccountId } : {}),
       schoolName: getSchoolName(),
       currency: getCurrency(),
       tagline: 'Pay tuition with your child’s Student ID',
@@ -533,7 +561,7 @@ export function registerFabricProvider(app: FastifyInstance): void {
           externalRef: d.externalRef ?? null,
         },
         shares,
-        { userId: null, role: 'fabric', name: (Array.isArray(req.headers['x-openmasjid-caller-app']) ? req.headers['x-openmasjid-caller-app'][0] : req.headers['x-openmasjid-caller-app']) ?? d.channel },
+        { userId: null, role: 'fabric', name: callerOf(req) ?? d.channel },
       );
     } catch (e) {
       if ((e as Error).message === 'invalid_allocation') return reply.code(422).send({ error: { code: 'invalid_allocation', message: 'An allocation is invalid.' } });

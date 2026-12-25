@@ -41,6 +41,7 @@ import { classes, courses, feePlans, schoolYears, studentFees, students, terms, 
 import { rid } from '../db/ids';
 import { familyBalance } from '../billing/ledger';
 import { schoolIdForClass } from '../schools';
+import { localDay } from '../settings/dates';
 
 /** Where a class's children go. `stay` is the no-op; `graduate` proposes them as leavers. */
 export type ClassDestination = { kind: 'stay' } | { kind: 'move'; toClassId: string } | { kind: 'graduate' };
@@ -183,7 +184,7 @@ export function rolloverPlan(schoolId: string | null): RolloverPlan {
 
 /** The next year's label and span, a year on from the one closing. */
 function suggestNextYear(closing: { label: string; startYear: number | null; startMonth: number; endMonth: number } | null): RolloverPlan['suggestedYear'] {
-  const thisYear = new Date().getUTCFullYear();
+  const thisYear = Number(localDay().slice(0, 4));
   if (!closing || closing.startYear == null) {
     return { label: `${thisYear}–${String(thisYear + 1).slice(-2)}`, startYear: thisYear, startMonth: 9, endMonth: 6 };
   }

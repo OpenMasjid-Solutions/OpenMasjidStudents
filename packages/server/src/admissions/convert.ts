@@ -47,6 +47,7 @@ import { families, guardianFamilies, guardians, students, type Inquiry } from '.
 import { createStudentRow } from '../people/create';
 import { identityKeys } from '../people/household';
 import { audit, type AuditActor } from '../audit';
+import { localDay } from '../settings/dates';
 import type { Tx } from '../billing/ledger';
 import { inquiryById, markAdmitted } from './transition';
 import { raiseEnrollmentFee, type FeeResult } from './fees';
@@ -202,7 +203,7 @@ export function convertInquiry(input: ConvertInput, actor: AuditActor, at = new 
     txx
       .update(students)
       .set({
-        admittedOn: (input.admittedOn ?? at.toISOString().slice(0, 10)) || null,
+        admittedOn: (input.admittedOn ?? localDay(at)) || null,
         ...(input.fields?.student ?? {}),
         updatedAt: at,
       })

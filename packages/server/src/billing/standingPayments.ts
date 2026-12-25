@@ -38,17 +38,13 @@ import { and, eq, inArray, lte, ne } from 'drizzle-orm';
 import { db } from '../db';
 import { invoices, payments, standingPayments, students, type ManualPaymentChannel } from '../db/schema';
 import { invoicePaid, invoiceTotal, recordPayment, studentBalance } from './ledger';
+import { localDay, localMonth } from '../settings/dates';
 import { makeLog } from '../logger';
 
 const log = makeLog('standing');
 
 /** The name stamped on the payment row, so the office can tell the app from a colleague. */
 export const STANDING_ACTOR = 'Standing arrangement';
-
-/** `YYYY-MM` for a date, in UTC — the same basis every other scheduled job uses. */
-function periodOf(now: Date): string {
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-}
 
 export interface StandingDue {
   studentId: string;
@@ -96,9 +92,9 @@ export function owedNow(studentId: string, today: string): number {
  * the UNIQUE payment key is what stops the later day recording a second time.
  */
 export function standingDue(today: Date): StandingDue[] {
-  const day = today.getUTCDate();
-  const iso = today.toISOString().slice(0, 10);
-  const period = periodOf(today);
+  const iso = localDay(today);
+  const day = Number(iso.slice(8));
+  const period = iso.slice(0, 7);
 
   const rows = db
     .select({
@@ -141,18 +137,19 @@ export function standingKey(studentId: string, period: string): string {
  * that instead. Found by a test that expected the useful answer and got the literal one.
  */
 export function nextRunDate(dayOfMonth: number, now = new Date()): string {
-  const y = now.getUTCFullYear();
-  const m = now.getUTCMonth();
+  const today = localDay(now);
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7)) - 1;
   const day = Math.min(Math.max(dayOfMonth, 1), 28);
   const thisMonth = new Date(Date.UTC(y, m, day));
-  if (now.getUTCDate() <= day) return thisMonth.toISOString().slice(0, 10);
+  if (Number(today.slice(8)) <= day) return thisMonth.toISOString().slice(0, 10);
   return new Date(Date.UTC(y, m + 1, day)).toISOString().slice(0, 10);
 }
 
 /** Record today's standing payments. Best-effort per student: one family's problem must not stop the rest. */
 export function runStanding(today = new Date()): { recorded: number; amountCents: number; skipped: number } {
   const due = standingDue(today);
-  const period = periodOf(today);
+  const period = localMonth(today);
   let recorded = 0;
   let amountCents = 0;
   let skipped = 0;

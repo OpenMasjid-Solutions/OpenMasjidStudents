@@ -25,7 +25,7 @@ import { alertStaff, childrenOf, studentAmounts } from '../alerts';
 import { audit, type AuditActor } from '../audit';
 import { sendReceipt, sendAutopayFailure, sendAutopayUpcoming, sendCardExpiring } from '../mail/notify';
 import { formatDate } from '../settings/dates';
-import { stripeClient } from './stripe';
+import { stripeAccountId, stripeClient } from './stripe';
 import { feeKindOf, methodLabel, orderedMethods } from './methods';
 import { feeMetadata, feeQuote } from './fees';
 import { inFlightPayment } from './inFlight';
@@ -248,7 +248,7 @@ export async function chargeFamily(familyId: string, amountCents: number, today:
           occurredAt: new Date(),
           idempotencyKey: pi.id,
           memo: null,
-          externalRef: { stripePaymentIntentId: pi.id, stripeChargeId: (pi.latest_charge as string) ?? null },
+          externalRef: { stripePaymentIntentId: pi.id, stripeChargeId: (pi.latest_charge as string) ?? null, stripeAccountId: stripeAccountId() },
         },
         shares,
         { userId: null, role: 'autopay', name: 'autopay' },

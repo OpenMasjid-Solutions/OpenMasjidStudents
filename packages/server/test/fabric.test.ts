@@ -70,6 +70,7 @@ describe('transport gates (§11.1)', () => {
 
 describe('info (§11.2)', () => {
   it('returns v:2 + school + currency + enabled', async () => {
+    await seed(); // with nobody to pay for it is not ready (connectedApps.test.ts)
     const r = await call('info', { v: 2 });
     expect(r.json()).toMatchObject({ v: 2, enabled: true, currency: 'usd' });
     expect(typeof r.json().schoolName).toBe('string');

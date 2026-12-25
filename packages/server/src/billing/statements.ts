@@ -21,7 +21,7 @@ import { families, students, invoices, payments } from '../db/schema';
 import { formatMoney } from '../db/money';
 import { familyBalance, studentBalance, invoiceTotal, invoicePaid } from './ledger';
 import { accentWash, donationUrl, getAccentColor, getSchoolContact, getSchoolName, getCurrency, getSchoolLogo } from '../settings';
-import { formatDate } from '../settings/dates';
+import { formatDate, localDay, storedDay } from '../settings/dates';
 
 /** Only admin (LAN, or platform-vouched over the tunnel) and finance (LAN + tunnel) may print statements (§5 permission matrix). */
 export function canServeStatement(role: Role, origin: Origin, platformVouched = false): boolean {
@@ -77,12 +77,6 @@ export function esc(v: unknown): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
-
-const asDate = (v: unknown): string => {
-  if (v == null) return '';
-  const d = v instanceof Date ? v : new Date(v as number);
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
-};
 
 const CHANNEL_LABELS: Record<string, string> = {
   cash: 'Cash', zelle: 'Zelle', check: 'Check', ach: 'Bank transfer', other: 'Other',
@@ -180,14 +174,14 @@ export async function buildFamilyStatementHtml(familyId: string, baseUrl: string
     : `<tr><td colspan="3" class="muted">No students on this record.</td></tr>`;
 
   const invoiceRows = openInvs.length
-    ? openInvs.map((i) => `<tr><td>${esc(nameOf.get(i.studentId) ?? '')}</td><td>${esc(i.label)}</td><td>${esc(day(asDate(i.dueDate)) || '—')}</td><td class="num">${esc(money(i.balanceCents))}</td></tr>`).join('')
+    ? openInvs.map((i) => `<tr><td>${esc(nameOf.get(i.studentId) ?? '')}</td><td>${esc(i.label)}</td><td>${esc(day(storedDay(i.dueDate)) || '—')}</td><td class="num">${esc(money(i.balanceCents))}</td></tr>`).join('')
     : `<tr><td colspan="4" class="muted">No open invoices.</td></tr>`;
 
   const paymentRows = recent.length
-    ? recent.map((p) => `<tr><td>${esc(day(asDate(p.occurredAt)))}</td><td>${esc(nameOf.get(p.studentId) ?? '')}</td><td>${esc(CHANNEL_LABELS[p.channel] ?? p.channel)}</td><td>${esc(p.memo ?? '')}</td><td class="num ${p.amountCents < 0 ? 'owed' : ''}">${esc(money(p.amountCents))}</td></tr>`).join('')
+    ? recent.map((p) => `<tr><td>${esc(day(storedDay(p.occurredAt)))}</td><td>${esc(nameOf.get(p.studentId) ?? '')}</td><td>${esc(CHANNEL_LABELS[p.channel] ?? p.channel)}</td><td>${esc(p.memo ?? '')}</td><td class="num ${p.amountCents < 0 ? 'owed' : ''}">${esc(money(p.amountCents))}</td></tr>`).join('')
     : `<tr><td colspan="5" class="muted">No payments recorded yet.</td></tr>`;
 
-  const printedOn = day(asDate(new Date()));
+  const printedOn = day(localDay());
 
   return `<!doctype html>
 <html lang="en">

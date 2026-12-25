@@ -33,7 +33,7 @@ import { db } from '../db';
 import { classes, courses, students } from '../db/schema';
 import { esc, SHEET_PHONE_CSS } from '../billing/statements';
 import { accentWash, getAccentColor, getSchoolContact, getSchoolLogo, getSchoolName } from '../settings';
-import { formatDate } from '../settings/dates';
+import { formatDate, localDay } from '../settings/dates';
 import { listSchools } from '../schools';
 
 /** One child, as this sheet needs them. */
@@ -178,7 +178,7 @@ export function buildIdSheetHtml(scope: string, reader: IdSheetScope, now: Date 
   const accent = getAccentColor();
   const wash = accentWash(accent);
   const contact = getSchoolContact();
-  const printedOn = formatDate(now.toISOString().slice(0, 10));
+  const printedOn = formatDate(localDay(now));
   const contactFooter = [contact.address, contact.phone, contact.email, contact.website].map((v) => v.trim()).filter(Boolean).join(' · ');
 
   const groupBlocks = d.groups.length

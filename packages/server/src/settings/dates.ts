@@ -49,6 +49,75 @@ export function setDateFormat(f: DateFormat): void {
   setSetting(SETTING_KEYS.dateFormat, f);
 }
 
+// ── Which day is it? ─────────────────────────────────────────────────────────────────────────────
+
+/** A real IANA zone. Offsets such as "+05:00" are refused: they do not follow a clock change. */
+export function isTimeZone(v: unknown): v is string {
+  if (typeof v !== 'string' || v.length > 64 || !/^(UTC|[A-Za-z_]+\/[A-Za-z0-9_+\-/]+)$/.test(v)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: v });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The zone the office chose, or null when nobody has. */
+export function getChosenTimeZone(): string | null {
+  const v = getSetting(SETTING_KEYS.timeZone);
+  return isTimeZone(v) ? v : null;
+}
+
+/** The school's time zone. Unset, it is the server's own, which honors `TZ` and is UTC in a bare container. */
+export function getTimeZone(): string {
+  return getChosenTimeZone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+export function setTimeZone(tz: string): void {
+  setSetting(SETTING_KEYS.timeZone, tz);
+}
+
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * TODAY, as the school would say it: `YYYY-MM-DD` in its own time zone. The ONE place an instant becomes a
+ * calendar day (§16). Reading the UTC day instead charged autopay the evening BEFORE a bill was due in
+ * California, and dated an evening's payment tomorrow everywhere in America.
+ */
+export function localDay(at: Date = new Date(), tz: string = getTimeZone()): string {
+  let f = dayFormats.get(tz);
+  if (!f) dayFormats.set(tz, (f = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })));
+  const part = Object.fromEntries(f.formatToParts(at).map((p) => [p.type, p.value]));
+  return `${part.year}-${part.month}-${part.day}`;
+}
+
+/** The time on the school's clock, `HH:MM`. */
+export function localTime(at: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: getTimeZone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+}
+
+/** The month the school is in: `YYYY-MM`, the same shape as a bill's period key. */
+export function localMonth(at: Date = new Date()): string {
+  return localDay(at).slice(0, 7);
+}
+
+/** A day somebody typed, as the instant it is stored at. Noon UTC marks "a day, not a moment": see `storedDay`. */
+export function dayToInstant(iso: string): Date {
+  return new Date(`${iso}T12:00:00Z`);
+}
+
+/**
+ * The day a stored timestamp belongs to. A card payment is a moment, so it is read in the school's zone. A
+ * typed date is held at exactly noon (or midnight) UTC and means that day wherever the school is: converting
+ * it would move a payment dated the 5th to the 4th or the 6th.
+ */
+export function storedDay(v: Date | number | string | null | undefined): string {
+  if (v == null) return '';
+  const d = v instanceof Date ? v : new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.getTime() % 43_200_000 === 0 ? d.toISOString().slice(0, 10) : localDay(d);
+}
+
 /**
  * Render a stored ISO date the way this masjid writes dates. Anything that is not an ISO date comes
  * back as the empty string rather than as `Invalid Date` — a blank cell is honest, and a DOB is

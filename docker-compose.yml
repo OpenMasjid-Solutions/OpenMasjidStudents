@@ -48,6 +48,8 @@ services:
     environment:
       PORT: "8080"
       DATA_DIR: /data
+      # The clock nightly jobs run on until the school picks its own in Settings → Your school.
+      TZ: ${TZ:-UTC}
       # OpenMasjidOS Fabric: the platform writes these into the app's .env and runs
       # compose with --env-file, which only feeds ${VAR} SUBSTITUTION — so they MUST
       # be referenced here or SSO / notifications / app-to-app / the tunnel silently
