@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { CalendarPlus, Wallet, Settings2, Printer } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { trpc } from '../../lib/trpc';
+import { monthLabel } from '../../lib/months';
 import { formatMoney } from '../../lib/money';
 import { formatDate, type DateFormat } from '../../lib/dates';
 import { formatUsPhone, telHref } from '../../lib/phone';
@@ -57,6 +58,9 @@ export interface ClassBlock<R> {
   rows: R[];
 }
 
+/** Rows that surely fit one landscape sheet with its headings, even when some names take two lines. */
+const ROWS_PER_SHEET = 25;
+
 /**
  * Split the sorted roster into one block PER CLASS.
  *
@@ -67,8 +71,8 @@ export interface ClassBlock<R> {
  * strictly better than forcing a page break before every class, which would leave half of every sheet
  * blank for a madrasah whose classes run eight children long.
  *
- * A class with more students than fit on one page still breaks, because the constraint is then
- * unsatisfiable — the right failure, and the browser's own.
+ * A class with more students than fit on one page has to break. Asked to keep it whole anyway, the browser
+ * starts it on the next sheet and leaves this one blank, so it is marked `is-long` and simply runs on.
  *
  * Rows arrive already sorted by course → class → name, so a change of value IS a new group; this reads
  * the same transition the flat render used to compute inline.
@@ -227,8 +231,8 @@ export function YearView({ canConfigure, tabs, onSetUpYear }: { canConfigure: bo
         <section className="section glass no-print" style={{ padding: '1rem 1.1rem' }}>
           <div className="section-head"><h2>{t('year.configure')}</h2></div>
 
-          <div className="field">
-            <label className="label">{t('year.columns')}</label>
+          <div className="field" role="group" aria-labelledby="year-columns">
+            <span className="label" id="year-columns">{t('year.columns')}</span>
             <div className="chip-row">
               {(cols.data?.available ?? []).map((c) => {
                 const on = enabled.includes(c);
@@ -338,7 +342,7 @@ export function YearView({ canConfigure, tabs, onSetUpYear }: { canConfigure: bo
               {blocks.map((block) => {
                 const span = 2 + g.months.length + enabled.length;
                 return (
-                <tbody key={block.key} className="year-block">
+                <tbody key={block.key} className={cn('year-block', block.rows.length > ROWS_PER_SHEET && 'is-long')}>
                   {block.startsCourse && (
                     <tr className="year-group">
                       <td className="year-sticky" colSpan={span}>{block.courseName ?? t('students.unplaced')}</td>
@@ -376,7 +380,7 @@ export function YearView({ canConfigure, tabs, onSetUpYear }: { canConfigure: bo
                               <span
                                 className="year-cell-flat"
                                 title={t(`year.hint_${c.status}`)}
-                                aria-label={`${r.fullName} ${c.periodKey} ${t(`year.cell_${c.status}`)}`}
+                                aria-label={`${r.fullName} ${monthLabel(c.periodKey)} ${t(`year.cell_${c.status}`)}`}
                               >
                                 {c.status === 'settled' ? '✓' : c.status === 'carried' ? '○' : '·'}
                               </span>
@@ -385,8 +389,8 @@ export function YearView({ canConfigure, tabs, onSetUpYear }: { canConfigure: bo
                                 type="button"
                                 className="year-cell-btn"
                                 onClick={() => openBilling(r)}
-                                title={`${c.periodKey} — ${t(`year.cell_${c.status}`)}`}
-                                aria-label={`${r.fullName} ${c.periodKey} ${t(`year.cell_${c.status}`)}`}
+                                title={`${monthLabel(c.periodKey)} — ${t(`year.cell_${c.status}`)}`}
+                                aria-label={`${r.fullName} ${monthLabel(c.periodKey)} ${t(`year.cell_${c.status}`)}`}
                               >
                                 {/* A filled ● for "billed, nothing paid". It was `·`, which at this size
                                     was almost invisible against the paid ticks — the one state the office

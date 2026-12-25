@@ -1003,6 +1003,19 @@ export function setAccentColor(hex: string | null): void {
 }
 
 /**
+ * The accent as INK for paper: darkened, only as far as needed, until white paper gives it 4.5:1. A masjid's gold
+ * or yellow is a fine button on a screen and a heading nobody can read off a photocopier.
+ */
+export function accentInk(accent: string = getAccentColor()): string {
+  const hex = accent.length === 4 ? accent.replace(/[0-9a-f]/gi, '$&$&') : accent;
+  let rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const luminance = () => rgb.map((c) => c / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  if (1.05 / (luminance() + 0.05) >= 4.5) return accent;
+  while (1.05 / (luminance() + 0.05) < 4.5) rgb = rgb.map((c) => Math.floor(c * 0.95));
+  return `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
  * A very pale wash of the accent, for the tinted panels on the sheet.
  *
  * `color-mix` in sRGB rather than a hand-computed tint: it follows whatever accent is set without a

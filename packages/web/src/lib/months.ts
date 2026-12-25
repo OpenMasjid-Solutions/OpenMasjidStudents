@@ -30,6 +30,13 @@ export function monthName(month: number): string {
   return MONTH_NAMES[month - 1] ?? '';
 }
 
+/** A `YYYY-MM` period as an office reads it: "Jul 2026". Anything else comes back unchanged. */
+export function monthLabel(periodKey: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(periodKey);
+  const name = m ? monthName(Number(m[2])) : '';
+  return name ? `${name.slice(0, 3)} ${m![1]}` : periodKey;
+}
+
 /** How a configured year reads in one line, e.g. "April 2026 – March 2027". A year whose end month
  *  is not after its start month wraps into the next calendar year — the same rule the server's
  *  period builder uses, restated here so the admin sees the consequence of their own choice. */

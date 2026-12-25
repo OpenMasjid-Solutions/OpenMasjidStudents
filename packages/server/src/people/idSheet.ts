@@ -31,8 +31,8 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
 import { classes, courses, students } from '../db/schema';
-import { esc, SHEET_PHONE_CSS } from '../billing/statements';
-import { accentWash, getAccentColor, getSchoolContact, getSchoolLogo, getSchoolName } from '../settings';
+import { esc, SHEET_PHONE_CSS, SHEET_PRINT_CSS } from '../billing/statements';
+import { accentInk, accentWash, getSchoolContact, getSchoolLogo, getSchoolName } from '../settings';
 import { formatDate, localDay } from '../settings/dates';
 import { listSchools } from '../schools';
 
@@ -175,7 +175,7 @@ export function buildIdSheetHtml(scope: string, reader: IdSheetScope, now: Date 
   const d = collectIdSheet(schoolIds);
   const schoolLabel = getSchoolName();
   const logo = getSchoolLogo();
-  const accent = getAccentColor();
+  const accent = accentInk();
   const wash = accentWash(accent);
   const contact = getSchoolContact();
   const printedOn = formatDate(localDay(now));
@@ -184,7 +184,7 @@ export function buildIdSheetHtml(scope: string, reader: IdSheetScope, now: Date 
   const groupBlocks = d.groups.length
     ? d.groups
         .map(
-          (g) => `<section>
+          (g) => `<section${g.children.length > 60 ? ' class="long"' : ''}>
     <h2>${esc(g.label)} <span class="count">${g.children.length}</span></h2>
     <table>
       <thead><tr><th>Name</th><th class="idcol">Student ID</th><th>Name</th><th class="idcol">Student ID</th></tr></thead>
@@ -226,7 +226,9 @@ export function buildIdSheetHtml(scope: string, reader: IdSheetScope, now: Date 
   .intro { margin: 0 0 12px; font-size: 12px; }
   /* A class group must not be split across sheets when it can be helped — a heading alone at the foot
      of a page is what makes a printed list annoying to use. */
-  section { margin-top: 13px; break-inside: avoid; page-break-inside: avoid; }
+  section { margin-top: 13px; break-inside: avoid; }
+  /* More than about one page of names: kept whole, it would only leave the page before it empty. */
+  section.long { break-inside: auto; }
   h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 4px; }
   .count { color: var(--teal); letter-spacing: 0; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -243,6 +245,7 @@ export function buildIdSheetHtml(scope: string, reader: IdSheetScope, now: Date 
     /* A solid block of color is what drains a masjid's toner. */
     .note { background: #fff; }
   }
+${SHEET_PRINT_CSS}
 ${SHEET_PHONE_CSS}
 </style>
 </head>
@@ -277,7 +280,7 @@ ${SHEET_PHONE_CSS}
 
   <footer>
     <div>${esc(schoolLabel)} · Correct as of ${esc(printedOn)}</div>
-    ${contactFooter ? `<div>${esc(contactFooter)}</div>` : ''}
+    ${contactFooter ? `<div class="contactline">${esc(contactFooter)}</div>` : ''}
   </footer>
 </div>
 </body>

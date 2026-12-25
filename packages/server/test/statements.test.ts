@@ -145,3 +145,45 @@ describe('the masjid on the statement (0.47.0)', () => {
     expect(/<header>[\s\S]*contactline[\s\S]*<\/header>/.test(html)).toBe(false);
   });
 });
+
+describe('on paper', () => {
+  it('names a balance carried forward in words, not the stored code', async () => {
+    const { familyId, studentId } = await seed();
+    app.dbmod.db.insert(payments).values({ id: 'pay_ci', studentId, amountCents: 100, channel: 'carry_in', occurredAt: new Date('2026-07-01T12:00:00Z'), idempotencyKey: 'ci', createdAt: new Date() }).run();
+    const html = (await statements.buildFamilyStatementHtml(familyId, 'http://x'))!;
+    expect(html).toContain('<td>Carried forward</td>');
+    expect(html).not.toContain('carry_in');
+  });
+
+  // Every printed page, so a fifth one cannot forget: the phone layout never reaches paper (A4 inside its
+  // margins is narrower than 700px), totals print once, and a long table is allowed to run on.
+  it('every document carries the paper rules, and only a screen gets the phone layout', async () => {
+    const { familyId } = await seed();
+    const invoiceId = app.dbmod.db.select({ id: invoices.id }).from(invoices).get()!.id;
+    const pages = [
+      await statements.buildFamilyStatementHtml(familyId, 'http://x'),
+      (await import('../src/billing/invoiceDoc')).buildInvoiceHtml(invoiceId),
+      await (await import('../src/people/onboardingSheet')).buildFamilySheetHtml(familyId, 'http://x'),
+      (await import('../src/people/idSheet')).buildIdSheetHtml('all', { allowed: [], restricted: false }),
+    ];
+    for (const html of pages) {
+      expect(html).toContain('@media screen and (max-width: 700px)');
+      expect(html).not.toContain('@media (max-width');
+      expect(html).toContain('tfoot { display: table-row-group; }');
+      expect(html).toContain('@page {');
+    }
+    for (const html of pages.slice(0, 3)) expect(html).not.toMatch(/\n\s*section \{[^}]*break-inside: avoid/);
+  });
+
+  it('darkens a pale school color until it can be read on white, and leaves a dark one alone', async () => {
+    const { accentInk } = await import('../src/settings');
+    expect(accentInk('#0f766e')).toBe('#0f766e');
+    expect(accentInk('#036')).toBe('#036');
+    const lum = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+    for (const pale of ['#e0b030', '#ff0', '#ffffff', '#22D3EE']) {
+      const ink = accentInk(pale);
+      expect(ink).toMatch(/^#[0-9a-f]{6}$/); // it goes straight into a <style> block
+      expect(1.05 / (lum(ink) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

@@ -27,28 +27,21 @@
  */
 import { asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
-import { families, guardianFamilies, guardians, invoices, paymentAllocations, payments, students } from '../db/schema';
+import { families, guardianFamilies, guardians, invoices, paymentAllocations, payments, students, type PaymentChannel } from '../db/schema';
 import { formatMoney } from '../db/money';
 import { invoicePaid, invoiceTotal, studentBalance } from './ledger';
 import { invoiceLines, type PayableLine } from './lines';
-import { esc, SHEET_PHONE_CSS } from './statements';
+import { CHANNEL_LABELS, esc, SHEET_PHONE_CSS, SHEET_PRINT_CSS } from './statements';
 import {
+  accentInk,
   accentWash,
   donationUrl,
-  getAccentColor,
   getCurrency,
   getSchoolContact,
   getSchoolLogo,
   getSchoolName,
 } from '../settings';
 import { formatDate, localDay, storedDay } from '../settings/dates';
-
-/** How the money arrived, in the words a parent would recognize. Mirrors the statement's list. */
-const CHANNEL_LABELS: Record<string, string> = {
-  cash: 'Cash', zelle: 'Zelle', check: 'Check', ach: 'Bank transfer', other: 'Other',
-  'donations-web': 'Masjid website', kiosk: 'Kiosk', portal: 'Parent portal', autopay: 'Autopay',
-  carry_in: 'Brought forward',
-};
 
 const KIND_LABELS: Record<PayableLine['kind'], string> = {
   tuition: 'Tuition',
@@ -76,7 +69,7 @@ export interface InvoiceDocData {
    *  on others, and a parent reading one bill still wants to know where they stand. */
   studentOwedCents: number;
   studentCreditCents: number;
-  paymentsAgainst: { occurredAt: string; channel: string; amountCents: number; memo: string | null }[];
+  paymentsAgainst: { occurredAt: string; channel: PaymentChannel; amountCents: number; memo: string | null }[];
 }
 
 /**
@@ -181,7 +174,7 @@ export function buildInvoiceHtml(invoiceId: string, now: Date = new Date()): str
   const currency = getCurrency();
   const money = (c: number) => formatMoney(c, currency);
   const day = (iso: string | null | undefined) => formatDate(iso);
-  const accent = getAccentColor();
+  const accent = accentInk();
   const wash = accentWash(accent);
   const contact = getSchoolContact();
   const payUrl = donationUrl(contact);
@@ -207,7 +200,7 @@ export function buildInvoiceHtml(invoiceId: string, now: Date = new Date()): str
           // A credit line is a reduction, not something with a balance (lines.ts reports 0 by design).
           const outstanding = l.kind === 'credit' ? '<span class="muted">—</span>' : esc(money(l.balanceCents));
           return `<tr>
-        <td>${esc(l.label)}</td>
+        <td class="wrap">${esc(l.label)}</td>
         <td><span class="kind">${esc(KIND_LABELS[l.kind])}</span></td>
         <td class="num">${esc(money(l.amountCents))}</td>
         <td class="num${l.kind !== 'credit' && l.balanceCents > 0 ? ' owed' : ''}">${outstanding}</td>
@@ -218,7 +211,7 @@ export function buildInvoiceHtml(invoiceId: string, now: Date = new Date()): str
 
   const paymentRows = d.paymentsAgainst.length
     ? d.paymentsAgainst
-        .map((p) => `<tr><td>${esc(day(p.occurredAt) || '—')}</td><td>${esc(CHANNEL_LABELS[p.channel] ?? p.channel)}</td><td>${esc(p.memo ?? '')}</td><td class="num">${esc(money(p.amountCents))}</td></tr>`)
+        .map((p) => `<tr><td class="date">${esc(day(p.occurredAt) || '—')}</td><td>${esc(CHANNEL_LABELS[p.channel])}</td><td class="wrap">${esc(p.memo ?? '')}</td><td class="num">${esc(money(p.amountCents))}</td></tr>`)
         .join('')
     : '';
 
@@ -263,7 +256,7 @@ export function buildInvoiceHtml(invoiceId: string, now: Date = new Date()): str
   .party .who { font-size: 15px; font-weight: 700; }
   .party .sub2 { font-size: 12px; color: var(--muted); }
   .code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0.1em; font-weight: 700; }
-  section { margin-top: 16px; page-break-inside: avoid; }
+  section { margin-top: 16px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 6px 7px; border-bottom: 1px solid var(--line); font-size: 12.5px; vertical-align: top; }
   thead th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
@@ -285,6 +278,7 @@ export function buildInvoiceHtml(invoiceId: string, now: Date = new Date()): str
     /* A solid block of color is what drains a masjid's toner. */
     .due { background: #fff; }
   }
+${SHEET_PRINT_CSS}
 ${SHEET_PHONE_CSS}
 </style>
 </head>
@@ -316,7 +310,7 @@ ${SHEET_PHONE_CSS}
     <div class="party">
       <h2>To</h2>
       ${d.guardians.length
-        ? d.guardians.map((g) => `<div class="sub2">${esc(g.name)}${g.email ? ` · ${esc(g.email)}` : ''}</div>`).join('')
+        ? d.guardians.map((g) => `<div class="sub2 wrap">${esc(g.name)}${g.email ? ` · ${esc(g.email)}` : ''}</div>`).join('')
         : '<div class="sub2 muted">No parent or guardian on file.</div>'}
     </div>
   </div>
@@ -340,7 +334,7 @@ ${SHEET_PHONE_CSS}
   </section>` : ''}
 
   <div class="due${voided ? ' void' : ''}">${voided
-    ? 'This invoice has been cancelled — nothing is owed on it.'
+    ? 'This invoice has been canceled — nothing is owed on it.'
     : settled
       ? `Paid in full. JazākumAllāhuKhayran.${d.dueDate ? ` <span class="muted">(Was due ${esc(day(d.dueDate))}.)</span>` : ''}`
       : `<b>${esc(money(d.outstandingCents))}</b> outstanding${d.dueDate ? ` · due <b>${esc(day(d.dueDate))}</b>` : ''}`}</div>

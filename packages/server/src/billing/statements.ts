@@ -13,14 +13,14 @@
  * types to pay (§11.2). The route adds a CSP on top (see statementRoutes.ts).
  */
 import { and, eq, asc, desc, inArray, sql } from 'drizzle-orm';
-import type { Role } from '../db/schema';
+import type { PaymentChannel, Role } from '../db/schema';
 import type { Origin } from '../security/origin';
 import { roleAllowedFromOrigin } from '../security/origin';
 import { db } from '../db';
 import { families, students, invoices, payments } from '../db/schema';
 import { formatMoney } from '../db/money';
 import { familyBalance, studentBalance, invoiceTotal, invoicePaid } from './ledger';
-import { accentWash, donationUrl, getAccentColor, getSchoolContact, getSchoolName, getCurrency, getSchoolLogo } from '../settings';
+import { accentInk, accentWash, donationUrl, getSchoolContact, getSchoolName, getCurrency, getSchoolLogo } from '../settings';
 import { formatDate, localDay, storedDay } from '../settings/dates';
 
 /** Only admin (LAN, or platform-vouched over the tunnel) and finance (LAN + tunnel) may print statements (§5 permission matrix). */
@@ -45,7 +45,8 @@ export const SHEET_PHONE_CSS = `
      never shows it, and hidden again in print because a phone printing this page matches BOTH queries. */
   .phone-tip { display: none; }
   @media print { .phone-tip { display: none !important; } }
-  @media (max-width: 700px) {
+  /* Screen only: A4 paper inside these margins is narrower than 700px, and it is not a phone. */
+  @media screen and (max-width: 700px) {
     .phone-tip {
       display: block;
       margin: 0 0 12px;
@@ -68,6 +69,23 @@ export const SHEET_PHONE_CSS = `
     .idcard { width: 100%; }
   }`;
 
+/**
+ * How all four documents break across sheets of paper. A long table runs on instead of jumping whole to the
+ * next page and leaving this one empty; the first and last rows stay with their neighbors, so a short table
+ * is still kept together. `tfoot` is an ordinary group because browsers repeat a real one on EVERY page,
+ * which printed a bill's totals in the middle of its lines.
+ */
+export const SHEET_PRINT_CSS = `
+  h2 { break-after: avoid; }
+  tr, .balance, .due, footer { break-inside: avoid; }
+  tfoot { display: table-row-group; }
+  tbody:not(.kid) tr:nth-child(-n+2) { break-after: avoid; }
+  tbody:not(.kid) tr:nth-last-child(-n+2), tfoot tr, footer { break-before: avoid; }
+  /* Only where somebody typed freely: a pasted link or a long email must not push the table off the page. */
+  .wrap, .cap, .payhint, .how, .contactline, h1, ul.pay { overflow-wrap: anywhere; }
+  .cap { min-width: 0; }
+  .date { white-space: nowrap; }`;
+
 /** Escape the five HTML-significant characters. Applied to every dynamic value below. */
 export function esc(v: unknown): string {
   return String(v ?? '')
@@ -78,9 +96,11 @@ export function esc(v: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-const CHANNEL_LABELS: Record<string, string> = {
+/** How a payment arrived, in the words a parent would recognize. The invoice prints from this list too. */
+export const CHANNEL_LABELS: Record<PaymentChannel, string> = {
   cash: 'Cash', zelle: 'Zelle', check: 'Check', ach: 'Bank transfer', other: 'Other',
-  'donations-web': 'Donation site', kiosk: 'Kiosk', portal: 'Portal', autopay: 'Autopay',
+  'donations-web': 'Donation site', kiosk: 'Kiosk', portal: 'Parent portal', autopay: 'Autopay',
+  carry_in: 'Carried forward',
 };
 
 /**
@@ -101,7 +121,7 @@ export async function buildFamilyStatementHtml(familyId: string, baseUrl: string
   const bal = familyBalance(familyId);
   // Same three install settings the family sheet reads (0.47.0), so the two printed artifacts a
   // masjid hands out cannot end up looking like they came from different schools.
-  const accent = getAccentColor();
+  const accent = accentInk();
   const wash = accentWash(accent);
   const contact = getSchoolContact();
   const contactFooter = [contact.address, contact.phone, contact.email, contact.website].map((v) => v.trim()).filter(Boolean).join(' · ');
@@ -174,11 +194,11 @@ export async function buildFamilyStatementHtml(familyId: string, baseUrl: string
     : `<tr><td colspan="3" class="muted">No students on this record.</td></tr>`;
 
   const invoiceRows = openInvs.length
-    ? openInvs.map((i) => `<tr><td>${esc(nameOf.get(i.studentId) ?? '')}</td><td>${esc(i.label)}</td><td>${esc(day(storedDay(i.dueDate)) || '—')}</td><td class="num">${esc(money(i.balanceCents))}</td></tr>`).join('')
+    ? openInvs.map((i) => `<tr><td>${esc(nameOf.get(i.studentId) ?? '')}</td><td class="wrap">${esc(i.label)}</td><td class="date">${esc(day(storedDay(i.dueDate)) || '—')}</td><td class="num">${esc(money(i.balanceCents))}</td></tr>`).join('')
     : `<tr><td colspan="4" class="muted">No open invoices.</td></tr>`;
 
   const paymentRows = recent.length
-    ? recent.map((p) => `<tr><td>${esc(day(storedDay(p.occurredAt)))}</td><td>${esc(nameOf.get(p.studentId) ?? '')}</td><td>${esc(CHANNEL_LABELS[p.channel] ?? p.channel)}</td><td>${esc(p.memo ?? '')}</td><td class="num ${p.amountCents < 0 ? 'owed' : ''}">${esc(money(p.amountCents))}</td></tr>`).join('')
+    ? recent.map((p) => `<tr><td class="date">${esc(day(storedDay(p.occurredAt)))}</td><td>${esc(nameOf.get(p.studentId) ?? '')}</td><td>${esc(CHANNEL_LABELS[p.channel])}</td><td class="wrap">${esc(p.memo ?? '')}</td><td class="num ${p.amountCents < 0 ? 'owed' : ''}">${esc(money(p.amountCents))}</td></tr>`).join('')
     : `<tr><td colspan="5" class="muted">No payments recorded yet.</td></tr>`;
 
   const printedOn = day(localDay());
@@ -193,6 +213,7 @@ export async function buildFamilyStatementHtml(familyId: string, baseUrl: string
   /* --teal is the masjid's own color (Settings → Your school), defaulting to the original teal, so
      the statement and the family sheet are ruled in the same ink. Validated as a hex literal before
      it reaches here — this is interpolated into a style block. */
+  @page { margin: 0.5in; }
   :root { --ink:#1a1a1a; --teal:${accent}; --wash:${wash}; --line:#cbcbcb; --muted:#666; }
   * { box-sizing: border-box; }
   body { font: 14px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); margin: 0; padding: 24px; background: #fff; }
@@ -215,12 +236,12 @@ export async function buildFamilyStatementHtml(familyId: string, baseUrl: string
   .contactline { margin-top: 4px; }
   .owed { color: #b42318; font-weight: 700; }
   .credit, .settled { color: var(--teal); font-weight: 700; }
-  section { margin-top: 22px; page-break-inside: avoid; }
+  section { margin-top: 22px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
   th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 15px; letter-spacing: 0.14em; font-weight: 700; }
   .muted { color: var(--muted); }
   .payhint { margin-top: 6px; color: var(--muted); font-size: 13px; }
@@ -230,6 +251,7 @@ export async function buildFamilyStatementHtml(familyId: string, baseUrl: string
   .signup .cap b { display: block; font-size: 15px; margin-bottom: 4px; color: var(--ink); }
   footer { margin-top: 28px; color: var(--muted); font-size: 12px; text-align: center; }
   @media print { body { padding: 0; } .toolbar { display: none; } .signup { border-color: #999; } }
+${SHEET_PRINT_CSS}
 ${SHEET_PHONE_CSS}
 </style>
 </head>
@@ -272,7 +294,7 @@ ${SHEET_PHONE_CSS}
   </div>
 
   <footer>
-    <div>${esc(schoolName)} · This statement reflects activity as of ${esc(printedOn)}.</div>
+    <div>${esc(schoolName)} · This statement reflects activity as of <span class="date">${esc(printedOn)}.</span></div>
     ${contactFooter ? `<div class="contactline">${esc(contactFooter)}</div>` : ''}
   </footer>
 </div>

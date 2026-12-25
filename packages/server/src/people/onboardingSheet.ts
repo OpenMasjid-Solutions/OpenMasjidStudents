@@ -66,11 +66,11 @@ import {
 } from '../db/schema';
 import { formatMoney } from '../db/money';
 import { familyBalance, invoicePaid, invoiceTotal, studentBalance } from '../billing/ledger';
-import { esc, SHEET_PHONE_CSS } from '../billing/statements';
+import { esc, SHEET_PHONE_CSS, SHEET_PRINT_CSS } from '../billing/statements';
 import {
+  accentInk,
   accentWash,
   donationUrl,
-  getAccentColor,
   getCurrency,
   getExternalPaymentsEnabled,
   getParentEmails,
@@ -349,7 +349,7 @@ export async function buildFamilySheetHtml(
   // developer's date; the office picks the format once in Settings and every surface follows.
   const day = (iso: string | null | undefined) => formatDate(iso);
   const printedOn = day(localDay(now));
-  const accent = getAccentColor();
+  const accent = accentInk();
   const wash = accentWash(accent);
   const contact = getSchoolContact();
   const kids = d.children;
@@ -416,29 +416,29 @@ export async function buildFamilySheetHtml(
     : '<tr><td colspan="4" class="muted">No children on this record yet.</td></tr>';
 
   // Fees, grouped by child. The child's name spans their lines so the eye groups them without needing
-  // a separate table per child.
+  // a separate table per child. One <tbody> each, so a page never turns between a child and their fees.
   const feeRows = kids
     .filter((k) => k.fees.length)
     .map((k) =>
-      k.fees
+      `<tbody class="kid">${k.fees
         .map((f, i) => `<tr>
         ${i === 0 ? `<td rowspan="${k.fees.length}">${esc(k.fullName)}</td>` : ''}
-        <td>${esc(f.name)}${f.note ? ` <span class="muted">(${esc(f.note)})</span>` : ''}</td>
+        <td class="wrap">${esc(f.name)}${f.note ? ` <span class="muted">(${esc(f.note)})</span>` : ''}</td>
         <td>${esc(CADENCE_LABELS[f.cadence] ?? f.cadence)}</td>
         <td class="num">${esc(money(f.effectiveCents))}${f.overridden ? ' <span class="tag">agreed</span>' : ''}</td>
       </tr>`)
-        .join(''),
+        .join('')}</tbody>`,
     )
     .join('');
   const feeTable = feeRows
     ? `<table>
       <thead><tr><th>Child</th><th>Fee</th><th>How often</th><th class="num">Amount</th></tr></thead>
-      <tbody>${feeRows}${d.monthlyCents > 0 ? `<tr class="foot"><td colspan="3">Every month, for the family</td><td class="num">${esc(money(d.monthlyCents))}</td></tr>` : ''}</tbody>
+      ${feeRows}${d.monthlyCents > 0 ? `<tbody><tr class="foot"><td colspan="3">Every month, for the family</td><td class="num">${esc(money(d.monthlyCents))}</td></tr></tbody>` : ''}
     </table>`
     : `<p class="muted">${copy('feesNone')}</p>`;
 
   const invoiceRows = kids
-    .flatMap((k) => k.openInvoices.map((i) => `<tr><td>${esc(k.fullName)}</td><td>${esc(i.label)}</td><td>${esc(day(i.dueDate) || '—')}</td><td class="num">${esc(money(i.balanceCents))}</td></tr>`))
+    .flatMap((k) => k.openInvoices.map((i) => `<tr><td>${esc(k.fullName)}</td><td class="wrap">${esc(i.label)}</td><td class="date">${esc(day(i.dueDate) || '—')}</td><td class="num">${esc(money(i.balanceCents))}</td></tr>`))
     .join('');
 
   const familyBalanceLine = d.owedCents > 0
@@ -452,7 +452,7 @@ export async function buildFamilySheetHtml(
   // printing rather than by rewriting what an office typed (people/relations.ts).
   const guardianRows = d.guardians.length
     ? d.guardians
-        .map((g) => `<tr><td>${esc(g.name)}${g.emergency ? ' <span class="tag">emergency</span>' : ''}</td><td>${esc(relationLabel(g.relation) || '—')}</td><td>${esc(g.phone ?? '—')}</td><td>${esc(g.email ?? '—')}</td></tr>`)
+        .map((g) => `<tr><td>${esc(g.name)}${g.emergency ? ' <span class="tag">emergency</span>' : ''}</td><td>${esc(relationLabel(g.relation) || '—')}</td><td>${esc(g.phone ?? '—')}</td><td class="wrap">${esc(g.email ?? '—')}</td></tr>`)
         .join('')
     : '<tr><td colspan="4" class="muted">No parent or guardian details on file — please give these to the office.</td></tr>';
 
@@ -599,7 +599,8 @@ export async function buildFamilySheetHtml(
   .idcard .lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   .idcard .code { font-size: 21px; }
   .idcopy { margin: 7px 0 0; font-size: 12px; color: var(--muted); }
-  section { margin-top: 14px; page-break-inside: avoid; }
+  section { margin-top: 14px; }
+  tbody.kid { break-inside: avoid; }
   h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 5px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 4.5px 6px; border-bottom: 1px solid var(--line); font-size: 12px; vertical-align: top; }
@@ -631,6 +632,7 @@ export async function buildFamilySheetHtml(
     /* Tinted panels print as white — a solid block of color is what drains a masjid's toner. */
     .balance, .check, .idcard { background: #fff; }
   }
+${SHEET_PRINT_CSS}
 ${SHEET_PHONE_CSS}
 </style>
 </head>

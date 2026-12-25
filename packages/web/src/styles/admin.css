@@ -162,6 +162,7 @@
   text-align: end;
   white-space: nowrap;
 }
+.data-table td.actions .btn + .btn { margin-inline-start: 0.35rem; }
 /* A bill's own lines, under the bill (0.43.0): the $250 is $200 of tuition plus a $50 book fee, and
    this says which of the two the money has covered. Deliberately quiet — it is detail under a row,
    not a row of its own, and the hairline is dropped so a bill and its lines read as one block. */
@@ -546,6 +547,7 @@
     flex-wrap: wrap;
     gap: 0.35rem;
   }
+  .data-table td.actions .btn + .btn { margin-inline-start: 0; }
 }
 
 /* Print: a clean week handout — hide the chrome, drop glass to plain boxes. */
@@ -625,6 +627,7 @@
      long values (names, emails), and `overflow-wrap` above still handles those.
      No fixed width either — auto layout sizes a nowrap heading to its own text, which is exactly the
      narrow column wanted, without guessing an em value that a different font would break. */
+  .year-grid th { overflow-wrap: normal; }
   .year-grid .year-month,
   .year-grid .year-cell {
     white-space: nowrap !important;
@@ -651,7 +654,7 @@
   .scene,
   .win-pos { display: none !important; }
   .app-main { padding: 0 !important; }
-  .print-area { break-inside: avoid; }
+  .year-grid tr { break-inside: avoid; }
   .glass, .glass-inset {
     background: #fff !important;
     color: #000 !important;
@@ -715,6 +718,8 @@
 
      `<thead>` repeats on every page for free, so a class carried onto sheet two still has its months. */
   .year-grid tbody.year-block { break-inside: avoid; page-break-inside: avoid; }
+  /* …but a class that cannot fit one sheet starts right here. Kept whole, it left the first sheet blank. */
+  .year-grid tbody.year-block.is-long { break-inside: auto; page-break-inside: auto; }
   /* A class heading must never be the last thing on a page with its roster overleaf. */
   .year-grid tr.year-group { break-after: avoid; page-break-after: avoid; }
   /* Group rows stay legible without their tint. */

@@ -154,7 +154,7 @@ describe('the figures', () => {
     expect(head).toContain('Outstanding');
     expect(head).not.toContain('Paid');
     // And the tuition row therefore never prints 125 beside itself.
-    const tuitionRow = /<td>Monthly tuition<\/td>.*?<\/tr>/s.exec(html)![0];
+    const tuitionRow = /<td class="wrap">Monthly tuition<\/td>.*?<\/tr>/s.exec(html)![0];
     expect(tuitionRow).not.toContain('$125.00');
     expect(tuitionRow).toContain('$200.00'); // what it costs
     expect(tuitionRow).toContain('$75.00'); // what is still owed on it
@@ -260,11 +260,11 @@ describe('how it reads', () => {
     expect(html).not.toContain('To pay:');
   });
 
-  it('says a void invoice is cancelled rather than showing a balance to chase', () => {
+  it('says a void invoice is canceled rather than showing a balance to chase', () => {
     const id = seed();
     app.dbmod.db.update(invoices).set({ status: 'void', updatedAt: TS }).run();
     const html = doc.buildInvoiceHtml(id, NOW)!;
-    expect(html).toContain('cancelled');
+    expect(html).toContain('canceled');
     expect(html).not.toContain('To pay:');
   });
 
