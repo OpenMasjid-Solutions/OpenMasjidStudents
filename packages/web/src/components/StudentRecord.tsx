@@ -30,7 +30,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NotebookPen, Save, Stethoscope, Trash2 } from 'lucide-react';
 import { trpc } from '../lib/trpc';
-import { formatDate } from '../lib/dates';
+import { dayOf, formatDate } from '../lib/dates';
 import { FieldGrid, changedFields, seedDraft, type FieldSpec, type FieldValue } from './RecordFields';
 
 export function StudentRecord({ studentId, readOnly = false }: { studentId: string; readOnly?: boolean }) {
@@ -188,7 +188,7 @@ export function StudentRecord({ studentId, readOnly = false }: { studentId: stri
                 <li key={n.id} style={{ display: 'block' }}>
                   <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{n.body}</p>
                   <p className="muted" style={{ fontSize: '0.8rem', margin: '0.2rem 0 0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <span>{n.authorName} · {formatDate(new Date(n.createdAt).toISOString().slice(0, 10), dateFmt)}</span>
+                    <span>{n.authorName} · {formatDate(dayOf(n.createdAt, display.data?.timeZone), dateFmt)}</span>
                     <button type="button" className="btn btn--ghost btn--sm" onClick={() => deleteNote(n.id)} disabled={removeNote.isPending} title={t('common.delete')}>
                       <Trash2 size={13} />
                     </button>

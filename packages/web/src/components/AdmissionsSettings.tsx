@@ -22,6 +22,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
+import { OsText } from './OsLink';
 import { trpc, type RouterOutputs } from '../lib/trpc';
 import { CopyButton, NumberBox, SaveNote, SwitchRow, Warn, useSave } from './SettingsUI';
 
@@ -79,7 +80,7 @@ export function AdmissionsSettings() {
 
         {/* A switch being on is not the same as the feature working — the office needs to be told
             which half is missing rather than left looking at a toggle that seems to do nothing. */}
-        {cfg.publicForm && !cfg.hasPublicUrl && <p className="notice notice--warn">{t('settings.admissionsNoUrl')}</p>}
+        {cfg.publicForm && !cfg.hasPublicUrl && <p className="notice notice--warn"><OsText>{t('settings.admissionsNoUrl')}</OsText></p>}
         {cfg.publicForm && cfg.hasPublicUrl && (
           <div className="field" style={{ marginBlock: '0.8rem 0' }}>
             <label className="label" htmlFor="adm-url">{t('settings.admissionsLink')}</label>

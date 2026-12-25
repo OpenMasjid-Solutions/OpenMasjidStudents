@@ -50,7 +50,10 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
   const { gen, setGen, ready: genReady } = useInvoiceGen();
   // Start on the child the window was opened for. Nothing re-syncs this afterwards on purpose: once
   // the office has picked a different sibling, moving it back under them would be the bug.
-  const [payment, setPayment] = useState<{ studentId: string; amount: string; channel: ManualChannel; occurredAt: string; memo: string }>({ studentId: focusStudentId ?? '', amount: '', channel: 'cash', occurredAt: new Date().toISOString().slice(0, 10), memo: '' });
+  const [payment, setPayment] = useState<{ studentId: string; amount: string; channel: ManualChannel; occurredAt: string; memo: string }>({ studentId: focusStudentId ?? '', amount: '', channel: 'cash', occurredAt: '', memo: '' });
+  const display = trpc.settings.display.useQuery().data;
+  /** The school's own today unless somebody picked another day. This browser's was the UTC one. */
+  const payDate = payment.occurredAt || (display?.today ?? '');
   /** Which fee assignment is having its per-student amount edited, if any. */
   const [override, setOverrideForm] = useState<{ feeId: string; amount: string; note: string } | null>(null);
   /** `bill: 'now'` is the default — its own bill, due today, rather than waiting on a period's run. */
@@ -93,7 +96,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
   const money = (c: number) => formatMoney(c, currency);
   /** How this masjid writes dates (0.47.0). `settings.display` — admin AND finance, unlike
    *  `settings.get`, and this screen is finance's. */
-  const dateFormat = (trpc.settings.display.useQuery().data?.dateFormat ?? 'iso') as DateFormat;
+  const dateFormat = (display?.dateFormat ?? 'iso') as DateFormat;
   /** Whose invoice / payment this is. Every row carries a child now, so the tables say so. */
   const nameOf = (studentId: string) => {
     const s = (billing.data?.students ?? []).find((k) => k.id === studentId);
@@ -129,8 +132,8 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
     const cents = parseCents(payment.amount);
     // The date is required as well — a cleared date box used to reach the server and come back as a raw
     // constraint error (0.48.0). Same guard as the Billing tab's own payment box.
-    if (!cents || cents < 1 || !payment.studentId || !payment.occurredAt) return;
-    await pay.mutateAsync({ studentId: payment.studentId, amountCents: cents, channel: payment.channel, occurredAt: payment.occurredAt, memo: payment.memo.trim() || undefined });
+    if (!cents || cents < 1 || !payment.studentId || !payDate) return;
+    await pay.mutateAsync({ studentId: payment.studentId, amountCents: cents, channel: payment.channel, occurredAt: payDate, memo: payment.memo.trim() || undefined });
     // The child stays selected: several siblings paying at once is several records in a row, and
     // re-picking the same name every time would be the annoying part.
     setPayment({ ...payment, amount: '', memo: '' });
@@ -662,9 +665,9 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
               {MANUAL_CHANNELS.map((c) => <option key={c} value={c}>{t(`billing.ch_${c}`)}</option>)}
             </select>
           </div>
-          <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('billing.date')}</label><input type="date" className="input glass-inset" value={payment.occurredAt} onChange={(e) => setPayment({ ...payment, occurredAt: e.target.value })} /></div>
+          <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('billing.date')}</label><input type="date" className="input glass-inset" value={payDate} onChange={(e) => setPayment({ ...payment, occurredAt: e.target.value })} /></div>
           <div className="field"><label className="label">{t('billing.memo')}</label><input className="input glass-inset" value={payment.memo} onChange={(e) => setPayment({ ...payment, memo: e.target.value })} /></div>
-          <button type="submit" className="btn btn--primary" disabled={pay.isPending || !payment.studentId || !parseCents(payment.amount) || !payment.occurredAt}>{t('billing.record')}</button>
+          <button type="submit" className="btn btn--primary" disabled={pay.isPending || !payment.studentId || !parseCents(payment.amount) || !payDate}>{t('billing.record')}</button>
           <p className="hint">{t('billing.recordHint')}</p>
         </form>
 
@@ -702,7 +705,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                           <span className="muted">{p.reversalOf ? t('billing.paidForReversal') : p.amountCents < 0 ? '—' : t('refund.paidAhead')}</span>}
                     </td>
                     <td>{t(`billing.ch_${p.channel}`, p.channel)}</td>
-                    <td>{formatDate(new Date(p.occurredAt as unknown as number).toISOString().slice(0, 10), dateFormat)}</td>
+                    <td>{formatDate(p.occurredOn, dateFormat)}</td>
                     <td className="muted">{p.memo ?? ''}</td>
                     {/*
                         WHO TOOK THE MONEY — a person, or nobody.

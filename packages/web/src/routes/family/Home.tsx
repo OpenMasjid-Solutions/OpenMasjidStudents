@@ -138,7 +138,7 @@ export function FamilyHome({ onManageAutopay }: { onManageAutopay: () => void })
                       {s.studentCode && <span className="kid-code"><span className="code-lbl">{t('directory.studentId')}</span>{s.studentCode}</span>}
                     </div>
                   ))}
-                  <p className="fam-hint">{t('family.kioskHint')}</p>
+                  <p className="fam-hint">{t('family.kioskHint')}{data.donateUrl && <> <a className="link" href={`https://${data.donateUrl}`} target="_blank" rel="noreferrer">{data.donateUrl}</a></>}</p>
                 </>
               )}
             </section>
@@ -228,7 +228,7 @@ export function FamilyHome({ onManageAutopay }: { onManageAutopay: () => void })
                       {/* One card payment covering several children appears as one row per child.
                           That is the truth of it — each child's balance moved by their own share. */}
                       <span className="row-sub">
-                        {t(`billing.ch_${p.channel}`, p.channel)} · {fmtDate(p.occurredAt)}
+                        {t(`billing.ch_${p.channel}`, p.channel)} · {fmtDate(new Date(`${p.occurredOn}T12:00:00`).getTime())}
                         {/* Allocated to no bill at all: paid before anything was raised, so it is credit
                             waiting on the next invoice. Saying nothing here reads as money gone missing. */}
                         {p.paidFor.advance && !p.reversalOf && p.amountCents > 0 ? ` · ${t('family.paidAhead')}` : ''}

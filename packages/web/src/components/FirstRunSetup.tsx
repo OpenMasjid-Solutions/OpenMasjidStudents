@@ -54,6 +54,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { fadeRise } from '../lib/motion';
+import { OsText } from './OsLink';
+import { deviceTimeZone } from '../lib/dates';
 import { trpc } from '../lib/trpc';
 import { useSaveStripeAccount } from '../lib/stripeAccount';
 import { toCsv, downloadCsv } from '../lib/csv';
@@ -130,10 +132,13 @@ export function FirstRunSetup() {
   // an empty string is a real saved value meaning "the default teal".
   const [name, setName] = useState<string | null>(null);
   const [currency, setCurrency] = useState<string | null>(null);
+  const [zone, setZone] = useState<string | null>(null);
   const [color, setColor] = useState<string | null>(null);
   const [account, setAccount] = useState<string | null>(null);
   const nameEff = name ?? settings.data?.schoolName ?? '';
   const currencyEff = currency ?? settings.data?.currency ?? 'usd';
+  /** Saved with the name, so nobody finishes set-up with the nightly bills running on UTC. */
+  const zoneEff = zone ?? (settings.data?.timeZoneChosen ? settings.data.timeZone : deviceTimeZone());
   const colorEff = color ?? settings.data?.accentColor ?? '#0f766e';
   const accountEff = account ?? stripeAccounts.data?.chosenId ?? '';
 
@@ -181,7 +186,7 @@ export function FirstRunSetup() {
     if (!nameEff.trim()) return;
     await run(
       async () => {
-        await saveSettings.mutateAsync({ schoolName: nameEff.trim(), currency: currencyEff as 'usd' | 'cad' | 'gbp' | 'eur' });
+        await saveSettings.mutateAsync({ schoolName: nameEff.trim(), currency: currencyEff as 'usd' | 'cad' | 'gbp' | 'eur', timeZone: zoneEff });
         await Promise.all([utils.settings.get.invalidate(), utils.settings.display.invalidate()]);
       },
       () => {
@@ -347,6 +352,7 @@ export function FirstRunSetup() {
     } catch (e2) {
       setErr((e2 as Error).message);
     }
+    void utils.settings.linkStatus.invalidate(); // a test is what tells us whether email works
   }
 
   /** A workbook by default and a CSV on request — see the note in ImportStudents.tsx: an office that
@@ -415,6 +421,13 @@ export function FirstRunSetup() {
               <select id="fr-currency" className="input glass-inset" value={currencyEff} onChange={(e) => setCurrency(e.target.value)}>
                 {['usd', 'cad', 'gbp', 'eur'].map((c) => <option key={c} value={c}>{c.toUpperCase()}</option>)}
               </select>
+            </div>
+            <div className="field" style={{ flex: '1 1 14rem' }}>
+              <label className="label" htmlFor="fr-zone">{t('settings.timeZone')}</label>
+              <select id="fr-zone" className="input glass-inset" value={zoneEff} onChange={(e) => setZone(e.target.value)}>
+                {[...new Set([zoneEff, ...(settings.data?.timeZones ?? [])])].sort().map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+              </select>
+              <span className="hint">{t('settings.timeZoneHint')}</span>
             </div>
             <button type="button" className="btn btn--primary" onClick={() => void saveName()} disabled={saveSettings.isPending || !nameEff.trim()}>
               {t('common.save')}
@@ -606,7 +619,7 @@ export function FirstRunSetup() {
           {stripeAccounts.data && stripeAccounts.data.accounts.length === 0 ? (
             /* No accounts in the vault is not an error here — plenty of madāris take only cash, and the
                office can come back to this in Settings once they have set one up in OpenMasjidOS. */
-            <p className="muted" style={{ fontSize: '0.9rem' }}>{t('settings.paymentsNoAccounts')}</p>
+            <p className="muted" style={{ fontSize: '0.9rem' }}><OsText>{t('settings.paymentsNoAccounts')}</OsText></p>
           ) : (
             <div className="inline-form glass-inset" style={{ marginBlockStart: 0 }}>
               <div className="field" style={{ flex: '2 1 16rem' }}>
@@ -635,17 +648,17 @@ export function FirstRunSetup() {
               reached, because an invite, a receipt and an overdue reminder all fail SILENTLY otherwise. */}
           {link.data && (
             <ul className="setup-checks">
-              <li className={link.data.mailAvailable ? 'is-ok' : 'is-off'}>
-                {link.data.mailAvailable ? <Check size={14} /> : <AlertTriangle size={14} />}
-                {link.data.mailAvailable ? t('firstRun.emailOkMail') : t('firstRun.emailNoMail')}
+              <li className={link.data.mail === 'ready' ? 'is-ok' : 'is-off'}>
+                {link.data.mail === 'ready' ? <Check size={14} /> : <AlertTriangle size={14} />}
+                <span><OsText>{link.data.mail === 'ready' ? t('firstRun.emailOkMail') : link.data.mail === 'unknown' ? t('firstRun.emailUnknown') : t('firstRun.emailNoMail')}</OsText></span>
               </li>
               <li className={link.data.publicUrl ? 'is-ok' : 'is-off'}>
                 {link.data.publicUrl ? <Check size={14} /> : <AlertTriangle size={14} />}
-                {link.data.publicUrl ? t('firstRun.emailOkUrl') : t('firstRun.emailNoUrl')}
+                <span><OsText>{link.data.publicUrl ? t('firstRun.emailOkUrl') : t('firstRun.emailNoUrl')}</OsText></span>
               </li>
             </ul>
           )}
-          {link.data?.mailAvailable && (
+          {link.data?.platformMail && (
             <form className="inline-form glass-inset" style={{ marginBlockStart: 0 }} onSubmit={sendTest}>
               <div className="field" style={{ flex: '2 1 15rem' }}>
                 <label className="label" htmlFor="fr-mail-to">{t('firstRun.emailTestTo')}</label>

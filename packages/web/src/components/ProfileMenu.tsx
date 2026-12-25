@@ -8,8 +8,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Moon, Sun, LogOut, User, Sparkles } from 'lucide-react';
+import { LayoutDashboard, Moon, Sun, LogOut, User, Sparkles } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { useDashboardUrl } from './OsLink';
 import { prefsStore } from '../lib/prefs';
 import { stopFollowing } from '../lib/appearance';
 
@@ -22,6 +23,8 @@ export function ProfileMenu({ onSignedOut, onWhatsNew }: { onSignedOut: () => vo
   const ref = useRef<HTMLDivElement>(null);
   const health = trpc.health.useQuery(undefined, { retry: false });
   const logout = trpc.auth.logout.useMutation({ onSettled: onSignedOut });
+
+  const osUrl = useDashboardUrl();
 
   const isDark = (document.documentElement.getAttribute('data-theme') ?? 'dark') !== 'light';
 
@@ -49,6 +52,11 @@ export function ProfileMenu({ onSignedOut, onWhatsNew }: { onSignedOut: () => vo
             <button className="menu-item" onClick={() => { setOpen(false); onWhatsNew(); }}>
               <Sparkles size={16} /> {t('profile.whatsNew')}
             </button>
+          )}
+          {osUrl && (
+            <a className="menu-item" role="menuitem" href={osUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
+              <LayoutDashboard size={16} /> {t('profile.dashboard')}
+            </a>
           )}
           <div className="menu-sep" />
           <button className="menu-item" onClick={() => logout.mutate()}>

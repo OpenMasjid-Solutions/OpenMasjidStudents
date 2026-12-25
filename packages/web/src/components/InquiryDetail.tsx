@@ -18,8 +18,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalendarDays, ClipboardList, Copy, GraduationCap, Mail, MessageSquare, Phone, School, Trash2, User } from 'lucide-react';
+import { OsText } from './OsLink';
 import { trpc, type RouterOutputs } from '../lib/trpc';
-import { formatDate } from '../lib/dates';
+import { dayOf, formatDate } from '../lib/dates';
 import { AdmitInquiry } from './AdmitInquiry';
 import { useWindows } from './Windows';
 
@@ -119,7 +120,7 @@ export function InquiryDetail({ id }: { id: string }) {
           {inquiry.waitlistPosition != null && <span className="chip is-muted">#{inquiry.waitlistPosition}</span>}
         </div>
         <p className="muted" style={{ fontSize: '0.9rem', margin: 0 }}>
-          {t(`admissions.source.${inquiry.source}`)} · {formatDate(new Date(inquiry.createdAt).toISOString().slice(0, 10), dateFmt)}
+          {t(`admissions.source.${inquiry.source}`)} · {formatDate(dayOf(inquiry.createdAt, display.data?.timeZone), dateFmt)}
           {inquiry.childDob ? <> · {t('directory.dob')}: {formatDate(inquiry.childDob, dateFmt)}</> : null}
         </p>
       </section>
@@ -237,7 +238,7 @@ export function InquiryDetail({ id }: { id: string }) {
                   <Copy size={13} /> {t('common.copy')}
                 </button>
               </div>
-              {!link.url && <p className="notice">{t('admissions.formNoUrl')}</p>}
+              {!link.url && <p className="notice"><OsText>{t('admissions.formNoUrl')}</OsText></p>}
               <p className="hint">{t('admissions.formLinkHint')}</p>
             </>
           )}
@@ -350,7 +351,7 @@ export function InquiryDetail({ id }: { id: string }) {
               </p>
               {e.reason && <p style={{ margin: '0.2rem 0 0', whiteSpace: 'pre-wrap' }}>{e.reason}</p>}
               <p className="muted" style={{ fontSize: '0.8rem', margin: '0.2rem 0 0' }}>
-                {e.actorName ?? t('admissions.someone')} · {formatDate(new Date(e.createdAt).toISOString().slice(0, 10), dateFmt)}
+                {e.actorName ?? t('admissions.someone')} · {formatDate(dayOf(e.createdAt, display.data?.timeZone), dateFmt)}
               </p>
             </li>
           ))}

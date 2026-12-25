@@ -84,7 +84,13 @@ function readOmosFragment(): OmosAppearance | null {
  *  look and (re)enable following. */
 export function hydrateAppearance(): void {
   const omos = readOmosFragment();
-  if (!omos) return;
+  if (!omos) {
+    // A direct visit: the page itself carries the last look the server knew (http/appearance.ts), which is
+    // what stops a light dashboard's app flashing dark until the first poll answers.
+    const look = (window as { __OMOS_LOOK__?: OmosAppearance }).__OMOS_LOOK__;
+    if (look && Object.keys(look).length && following()) prefsStore.patch(appearancePatch(look));
+    return;
+  }
   setFollowing(true);
   prefsStore.patch(appearancePatch(omos));
 }

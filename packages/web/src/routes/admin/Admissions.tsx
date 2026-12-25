@@ -26,7 +26,7 @@ import { ConsentCheck } from '../../components/ConsentCheck';
 import { SubTabs } from '../../components/SubTabs';
 import { cn } from '../../lib/cn';
 import { staggerContainer, staggerItem } from '../../lib/motion';
-import { formatDate } from '../../lib/dates';
+import { dayOf, formatDate } from '../../lib/dates';
 import { useWindows } from '../../components/Windows';
 import { InquiryDetail } from '../../components/InquiryDetail';
 import { Readmissions } from '../../components/Readmissions';
@@ -192,7 +192,7 @@ export function Admissions() {
                       </td>
                       <td>{r.parentName}</td>
                       <td>{r.askedAbout ?? '—'}</td>
-                      <td>{formatDate(new Date(r.createdAt).toISOString().slice(0, 10), dateFmt)}</td>
+                      <td>{formatDate(dayOf(r.createdAt, display.data?.timeZone), dateFmt)}</td>
                       <td>
                         {/* `new` draws NO tag. An inquiry that arrived and has not been touched is the
                             ordinary case, and labelling the ordinary case is what made this board noisy

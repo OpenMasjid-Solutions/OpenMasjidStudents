@@ -28,6 +28,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, Send } from 'lucide-react';
+import { OsText } from './OsLink';
 import { trpc } from '../lib/trpc';
 import { AlertChoices, NumberBox, SaveNote, SwitchRow, Warn, useSave } from './SettingsUI';
 import { StudentPicker } from './StudentPicker';
@@ -185,7 +186,7 @@ export function WhatsAppSettings() {
 
         {/* 1. Can this server send? One sentence per reason — each needs a different thing done. */}
         <p className="hint" style={{ marginBlock: '0 0.75rem' }}>
-          {t(`settings.waReason_${reason}`)}
+          <OsText>{t(`settings.waReason_${reason}`)}</OsText>
           {/* THE RAW SIGNAL, verbatim. A screen that says "not set up" while the gateway is plainly
               working in OpenMasjidOS is unarguable-with, and prose cannot settle it — the HTTP status
               and where the answer came from can. `platform` means the OS itself said this; `http` means
@@ -202,7 +203,7 @@ export function WhatsAppSettings() {
           <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>
             <strong>{t('settings.waBlocked')}</strong>
             <ul style={{ margin: '0.35rem 0 0', paddingInlineStart: '1.1rem' }}>
-              {c.blockers.map((b) => <li key={b}>{t(`settings.waBlock_${b}`)}</li>)}
+              {c.blockers.map((b) => <li key={b}><OsText>{t(`settings.waBlock_${b}`)}</OsText></li>)}
             </ul>
           </div>
         )}
@@ -564,7 +565,7 @@ function Groups() {
   return (
     <section className="panel glass">
       <h2 className="panel-title">{t('settings.waGroups')}</h2>
-      <p className="panel-lead">{t('settings.waGroupsHint')}</p>
+      <p className="panel-lead"><OsText>{t('settings.waGroupsHint')}</OsText></p>
       <Warn title={t('settings.waGroupsParentsTitle')}>{t('settings.waGroupsParentsHint')}</Warn>
 
       {/* Not the same as "you have no groups", and the admin's next move differs: wait, or go look. */}
@@ -604,7 +605,7 @@ function Groups() {
           what it would resume with is what makes that safe. */}
       {d.stale.length > 0 && (
         <div style={{ marginBlockStart: '0.8rem' }}>
-          <p className="hint" style={{ marginBlockEnd: '0.4rem' }}>{t('settings.waGroupsStaleHint')}</p>
+          <p className="hint" style={{ marginBlockEnd: '0.4rem' }}><OsText>{t('settings.waGroupsStaleHint')}</OsText></p>
           {d.stale.map((g) => (
             <div key={`s-${g.id}`} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBlockStart: '0.35rem' }}>
               <span style={{ opacity: 0.75 }}>{g.label}</span>
@@ -747,7 +748,7 @@ function QueueLog() {
       {open && <p className="hint">{t('settings.waQueuedMeaning')}</p>}
       {/* And on an older platform, why a row never gets past Queued — otherwise the missing outcome
           reads as a message that never went. */}
-      {open && cfg.data?.status && !cfg.data.status.outcomes && <p className="hint">{t('settings.waOutcomesOff')}</p>}
+      {open && cfg.data?.status && !cfg.data.status.outcomes && <p className="hint"><OsText>{t('settings.waOutcomesOff')}</OsText></p>}
       {open && q.data && (q.data.length === 0 ? (
         <p className="muted" style={{ fontSize: '0.9rem' }}>{t('settings.waLogEmpty')}</p>
       ) : (

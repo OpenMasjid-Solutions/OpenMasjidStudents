@@ -14,6 +14,23 @@
  * The alternative — sending pre-formatted strings down the wire — would mean every query that
  * carries a date has to know it is for display, which is worse.
  */
+/** The day a moment fell on, on the SCHOOL'S calendar rather than UTC's or this device's (0.54.0). */
+export function dayOf(at: unknown, timeZone: string | undefined): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at as number));
+}
+
+/** This device's zone, offered as the school's: the person setting it up is usually standing in it. */
+export const deviceTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+/** "2 min. ago", "yesterday". */
+export function ago(at: number, now = Date.now()): string {
+  const mins = Math.max(0, Math.round((now - at) / 60_000));
+  const f = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
+  if (mins < 60) return f.format(-mins, 'minute');
+  if (mins < 48 * 60) return f.format(-Math.round(mins / 60), 'hour');
+  return f.format(-Math.round(mins / 1440), 'day');
+}
+
 export type DateFormat = 'iso' | 'us' | 'uk' | 'long';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

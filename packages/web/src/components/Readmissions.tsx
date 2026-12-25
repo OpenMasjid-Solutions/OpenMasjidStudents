@@ -19,6 +19,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, Link2, Send } from 'lucide-react';
+import { OsText } from './OsLink';
 import { trpc } from '../lib/trpc';
 import { formatMoney } from '../lib/money';
 import { cn } from '../lib/cn';
@@ -179,7 +180,7 @@ export function Readmissions() {
               <Copy size={13} /> {t('common.copy')}
             </button>
           </div>
-          {!link.url && <p className="notice">{t('readmission.linkNoUrl')}</p>}
+          {!link.url && <p className="notice"><OsText>{t('readmission.linkNoUrl')}</OsText></p>}
         </section>
       )}
 

@@ -76,9 +76,12 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
     studentId: '',
     amount: '',
     channel: 'cash',
-    occurredAt: new Date().toISOString().slice(0, 10),
+    occurredAt: '',
     memo: '',
   });
+  const display = trpc.settings.display.useQuery();
+  /** The school's own today unless somebody picked another day. This browser's was the UTC one. */
+  const payDate = payment.occurredAt || (display.data?.today ?? '');
   /** Lines the office ticked, when the parent said what the money was for. */
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [payMsg, setPayMsg] = useState<string | null>(null);
@@ -132,7 +135,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
     // The DATE is required too (0.48.0). A date box can be cleared, and an empty one used to reach the
     // server, fail its NOT NULL column and come back as a raw SQLite message — so it is treated like the
     // amount and the child: nothing is sent until it is there, and the button says so.
-    if (!cents || cents < 1 || !payment.studentId || !payment.occurredAt) return;
+    if (!cents || cents < 1 || !payment.studentId || !payDate) return;
     const name = roster.data?.find((s) => s.id === payment.studentId)?.fullName ?? '';
     // Only direct the money when the ticks actually describe the amount — a part-payment of a ticked
     // line, or extra on top, is ordinary money and belongs on the oldest bill.
@@ -142,7 +145,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
         studentId: payment.studentId,
         amountCents: cents,
         channel: payment.channel,
-        occurredAt: payment.occurredAt,
+        occurredAt: payDate,
         memo: payment.memo.trim() || undefined,
         ...(directed ? { directed } : {}),
       });
@@ -336,12 +339,12 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
             </select>
           </div>
           <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('billing.date')}</label>
-            <input type="date" className="input glass-inset" value={payment.occurredAt} onChange={(e) => setPayment({ ...payment, occurredAt: e.target.value })} />
+            <input type="date" className="input glass-inset" value={payDate} onChange={(e) => setPayment({ ...payment, occurredAt: e.target.value })} />
           </div>
           <div className="field" style={{ flex: '1 1 8rem' }}><label className="label">{t('billing.memo')}</label>
             <input className="input glass-inset" value={payment.memo} onChange={(e) => setPayment({ ...payment, memo: e.target.value })} maxLength={200} />
           </div>
-          <button type="submit" className="btn btn--primary" disabled={pay.isPending || !payment.studentId || !parseCents(payment.amount) || !payment.occurredAt}>{t('billing.record')}</button>
+          <button type="submit" className="btn btn--primary" disabled={pay.isPending || !payment.studentId || !parseCents(payment.amount) || !payDate}>{t('billing.record')}</button>
         </form>
 
         {/* What this child owes, line by line. Ticking lines fills in the amount AND records the money

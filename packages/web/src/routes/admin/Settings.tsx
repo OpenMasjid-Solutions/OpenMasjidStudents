@@ -11,6 +11,8 @@ import { formatUsPhone, telHref } from '../../lib/phone';
 import { formatMoney } from '../../lib/money';
 import { trpc, type RouterOutputs } from '../../lib/trpc';
 import { useSaveStripeAccount } from '../../lib/stripeAccount';
+import { OsText } from '../../components/OsLink';
+import { ago, deviceTimeZone } from '../../lib/dates';
 import { AlertChoices, NumberBox, SaveNote, SwitchRow, Warn, useSave } from '../../components/SettingsUI';
 import { WhatsAppLimits, WhatsAppSettings } from '../../components/WhatsAppSettings';
 import { StudentFieldsSettings } from '../../components/StudentFieldsSettings';
@@ -223,7 +225,7 @@ function Logo() {
       {/* The one case where an uploaded logo genuinely won't appear: an email has to LOAD the image from
           a web address, and there isn't one until Remote access is on. Said here rather than left to be
           discovered as "the logo is broken in email". */}
-      {logo && publicUrl === null && <p className="hint">{t('settings.logoEmailNeedsUrl')}</p>}
+      {logo && publicUrl === null && <p className="hint"><OsText>{t('settings.logoEmailNeedsUrl')}</OsText></p>}
     </section>
   );
 }
@@ -312,6 +314,13 @@ function DatesAndColor() {
           </select>
           <span className="hint">{t('settings.dateFormatHint')}</span>
         </div>
+        <div className="field" style={{ flex: '1 1 14rem' }}>
+          <label className="label" htmlFor="time-zone">{t('settings.timeZone')}</label>
+          <select id="time-zone" className="input glass-inset" value={data.timeZone} disabled={save.busy} onChange={(e) => void apply({ timeZone: e.target.value })}>
+            {data.timeZones.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+          </select>
+          <span className="hint">{t('settings.timeZoneHint')}</span>
+        </div>
         <div className="field" style={{ flex: '1 1 12rem' }}>
           <label className="label" htmlFor="accent">{t('settings.accent')}</label>
           <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
@@ -321,6 +330,14 @@ function DatesAndColor() {
           <span className="hint">{t('settings.accentHint')}</span>
         </div>
       </div>
+      {!data.timeZoneChosen && (
+        <div className="notice notice--warn" style={{ marginBlock: '0.6rem 0' }}>
+          {t('settings.timeZoneUnset', { zone: data.timeZone.replace(/_/g, ' ') })}{' '}
+          <button type="button" className="btn btn--ghost btn--sm" disabled={save.busy} onClick={() => void apply({ timeZone: deviceTimeZone() }, t('settings.saved'))}>
+            {t('settings.timeZoneUse', { zone: deviceTimeZone().replace(/_/g, ' ') })}
+          </button>
+        </div>
+      )}
       <SaveButtons draft={color !== null} busy={save.busy} onSave={() => void apply({ accentColor: accent }, t('settings.saved')).then((ok) => ok && setColor(null))} onCancel={() => setColor(null)} />
       <SaveNote note={save.note} />
     </section>
@@ -492,6 +509,14 @@ function EmailsPane() {
   );
 }
 
+/** Connected is not the same as working: until something has been sent, we say we do not know. */
+const MAIL_HINT = {
+  ready: 'settings.reachMailReady',
+  unknown: 'settings.reachMailPlatform',
+  'not-configured': 'settings.reachMailNone',
+  'no-platform': 'settings.reachMailFix',
+} as const;
+
 /** Can this install actually reach a parent? First, because every "the invite never arrived" report
  *  resolves to one of these and all of them used to fail silently. */
 function Reach() {
@@ -502,17 +527,18 @@ function Reach() {
   // email once, in the OS. What remains is a way to prove it actually reaches somebody — "connected"
   // only means the Fabric is wired up, and the OS can still have no provider.
   const mailTest = trpc.settings.mailTest.useMutation();
+  const utils = trpc.useUtils();
   const test = useSave();
   const [to, setTo] = useState('');
   if (!link || !data) return <p className="muted">{t('common.loading')}</p>;
 
-  const status = (title: string, ok: boolean, hint: ReactNode) => (
+  const status = (title: string, ok: boolean, hint: ReactNode, missing = t('settings.reachMissing')) => (
     <div className="setting-row">
       <div className="setting-row__text">
         <div className="setting-row__title">{title}</div>
         <div className="setting-row__hint">{hint}</div>
       </div>
-      <span className={`pill ${ok ? 'pill--ok' : 'pill--warn'}`} style={{ flexShrink: 0 }}>{ok ? t('settings.reachOk') : t('settings.reachMissing')}</span>
+      <span className={`pill ${ok ? 'pill--ok' : 'pill--warn'}`} style={{ flexShrink: 0 }}>{ok ? t('settings.reachOk') : missing}</span>
     </div>
   );
 
@@ -520,8 +546,8 @@ function Reach() {
     <section className="panel glass">
       <h2 className="panel-title">{t('settings.reach')}</h2>
       <p className="panel-lead">{t('settings.reachHint')}</p>
-      {status(t('settings.reachUrl'), !!link.publicUrl, link.publicUrl ?? t('settings.reachUrlFix'))}
-      {status(t('settings.reachMail'), link.mailAvailable, link.platformMail ? t('settings.reachMailPlatform') : t('settings.reachMailFix'))}
+      {status(t('settings.reachUrl'), !!link.publicUrl, link.publicUrl ?? <OsText>{t('settings.reachUrlFix')}</OsText>)}
+      {status(t('settings.reachMail'), link.mail === 'ready', <OsText>{t(MAIL_HINT[link.mail])}</OsText>, link.mail === 'unknown' ? t('settings.reachUnknown') : undefined)}
       {link.platformMail && (
         <div className="inline-form glass-inset">
           <div className="field" style={{ flex: '1 1 14rem' }}>
@@ -532,7 +558,7 @@ function Reach() {
             type="button"
             className="btn btn--ghost"
             disabled={test.busy || !to.trim()}
-            onClick={() => void test.run(async () => { await mailTest.mutateAsync({ to: to.trim() }); return t('settings.mailTestOk'); })}
+            onClick={() => void test.run(async () => { try { await mailTest.mutateAsync({ to: to.trim() }); } finally { await utils.settings.linkStatus.invalidate(); } return t('settings.mailTestOk'); })}
           >
             {test.busy ? t('settings.mailTesting') : t('settings.mailSendTest')}
           </button>
@@ -780,16 +806,45 @@ function PaymentsPane() {
   return (
     <>
       <StripeAccount />
-      {/* Drives info.enabled over the Fabric. Charges there use those apps' own Stripe account —
-          independent of the portal account chosen above. */}
+      {/* Drives info.enabled over the Fabric. The account chosen above is advertised to those apps too; a
+          version that does not read it yet charges its own, and the daily check looks at every account. */}
       {data && (
         <section className="panel glass">
           <h2 className="panel-title">{t('settings.elsewhere')}</h2>
           <SwitchRow title={t('settings.externalPayments')} hint={t('settings.externalPaymentsHint')} checked={data.externalPayments} disabled={save.busy} onChange={(externalPayments) => void apply({ externalPayments })} />
+          {data.externalPayments && <ConnectedApps />}
           <SaveNote note={save.note} />
         </section>
       )}
       <ProcessingFee />
+    </>
+  );
+}
+
+/** Are the donation site and the kiosk really talking to us, and is tuition showing there? */
+function ConnectedApps() {
+  const { t } = useTranslation();
+  const q = trpc.settings.connectedApps.useQuery(undefined, { refetchInterval: 30_000 }).data;
+  if (!q) return null;
+  return (
+    <>
+      {!q.readyForTuition && <p className="notice notice--warn" style={{ marginBlock: '0.6rem 0' }}>{t('settings.appsNoStudents')}</p>}
+      {q.apps.map(({ app, status: s }) => {
+        const quiet = !!s && Date.now() - s.lastSeenAt > 24 * 60 * 60_000;
+        const [label, tone] = !s ? [t('settings.appNotSeen'), ''] : quiet ? [t('settings.appQuiet'), 'pill--warn'] : [t(`settings.appState_${s.state ?? 'connected'}`), s.state === 'hidden' || s.state === 'none' ? 'pill--warn' : 'pill--ok'];
+        return (
+          <div className="setting-row" key={app}>
+            <div className="setting-row__text">
+              <div className="setting-row__title">{t(`settings.app_${app}`)}</div>
+              <div className="setting-row__hint">
+                {s ? t('settings.appLastSeen', { when: ago(s.lastSeenAt) }) : t('settings.appNotSeenHint')}
+                {s?.payUrl && <> {t('settings.appPayUrl')} <a className="link" href={s.payUrl} target="_blank" rel="noreferrer">{s.payUrl.replace(/^https:\/\//, '')}</a></>}
+              </div>
+            </div>
+            <span className={`pill ${tone}`} style={{ flexShrink: 0 }}>{label}</span>
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -814,7 +869,7 @@ function StripeAccount() {
       </h2>
       <p className="panel-lead">{t('settings.paymentsHint')}</p>
       {accounts.length === 0 ? (
-        <p className="notice notice--warn" style={{ margin: 0 }}>{t('settings.paymentsNoAccounts')}</p>
+        <p className="notice notice--warn" style={{ margin: 0 }}><OsText>{t('settings.paymentsNoAccounts')}</OsText></p>
       ) : (
         <>
           <div className="inline-form glass-inset" style={{ marginBlockStart: 0 }}>
@@ -844,7 +899,7 @@ function StripeAccount() {
             </button>
           </div>
           <SaveNote note={save.note} />
-          <p className="hint">{ready ? t('settings.paymentsReady') : t('settings.paymentsNotReady')}</p>
+          <p className="hint">{ready ? t('settings.paymentsReady') : <OsText>{t('settings.paymentsNotReady')}</OsText>}</p>
         </>
       )}
     </section>
@@ -959,7 +1014,7 @@ function WebhookNames() {
       <SaveNote note={save.note} />
       {/* Two standing caveats that are not about the switch's state: one message per payment (this event
           has no digest and no storm gate), and the app cannot tell whether the channel is receiving. */}
-      <p className="hint">{t('settings.webhookNamesCaveat')}</p>
+      <p className="hint"><OsText>{t('settings.webhookNamesCaveat')}</OsText></p>
     </section>
   );
 }

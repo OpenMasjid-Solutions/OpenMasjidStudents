@@ -124,7 +124,7 @@ export function Refunds() {
                     <span> · {r.paidFor.labels.join(' · ')}{r.paidFor.more > 0 ? ` · ${t('refund.andMore', { count: r.paidFor.more })}` : ''}</span>
                   )}
                   {r.paidFor.advance && <span className="muted"> · {t('refund.paidAhead')}</span>}
-                  <span className="muted"> · {t(`billing.ch_${r.channel}`, r.channel)} · {formatDate(r.occurredAt as unknown as string, dateFormat)}</span>
+                  <span className="muted"> · {t(`billing.ch_${r.channel}`, r.channel)} · {formatDate(r.occurredOn, dateFormat)}</span>
                 </span>
                 {/* Who it was for. A charge covering several children names all of them, because that is
                     what will be reversed — and it is how the office recognizes the payment. */}

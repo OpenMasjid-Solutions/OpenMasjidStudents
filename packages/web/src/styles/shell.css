@@ -522,3 +522,13 @@ div.scene:not(.scene--image)::before {
 .recipient__who strong {
   display: block;
 }
+
+/* A link inside a sentence: the way to OpenMasjidOS, or to the page where tuition is paid. The text's own
+   color, because an accent such as gold cannot be read as small print on a light panel. */
+a.link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+a.menu-item { text-decoration: none; }
