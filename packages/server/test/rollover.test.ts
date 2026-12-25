@@ -223,6 +223,33 @@ describe('applying it', () => {
     expect(app.dbmod.db.select().from(terms).all()).toHaveLength(1);
   });
 
+  /** The answer was lost, or a step after it failed, and the office pressed Start again. */
+  it('changes nothing the second time, so nobody goes up two classes', async () => {
+    const { admin, ids, kids, planId } = await madrasah();
+    const plan = await admin.structure.yearRolloverPlan();
+    const input = {
+      year: { label: '2027–28', startYear: 2027, startMonth: 9, endMonth: 6 },
+      classMoves: asMoves(plan),
+      studentMoves: {},
+      withdraw: [kids.c.id],
+      planAmounts: { [planId]: 22000 },
+      termsToCreate: [{ name: 'Autumn', startDate: '2027-09-01', endDate: '2027-12-18' }],
+    };
+    const first = await admin.structure.yearRolloverCommit(input);
+    expect(first).toMatchObject({ moved: 3, alreadyOpen: false });
+
+    const again = await admin.structure.yearRolloverCommit(input);
+    expect(again).toEqual({ yearId: first.yearId, moved: 0, graduated: 0, withdrawn: 0, plansChanged: 0, termsCreated: 0, alreadyOpen: true });
+    expect(classOf(kids.a.id).classId).toBe(ids.h2); // not h3
+    expect(classOf(kids.b.id).classId).toBe(ids.h3); // not graduated out of the roster
+    expect(app.dbmod.db.select().from(schoolYears).all()).toHaveLength(2);
+    expect(app.dbmod.db.select().from(terms).all()).toHaveLength(1);
+
+    // The year AFTER is a different rollover and still runs.
+    const next = await admin.structure.yearRolloverCommit({ ...input, year: { ...input.year, label: '2028–29', startYear: 2028 } });
+    expect(next).toMatchObject({ moved: 1, graduated: 2, alreadyOpen: false });
+  });
+
   it('leaves last year’s unpaid invoices exactly as they are, and reports them first', async () => {
     const { admin, kids } = await madrasah();
     await admin.billing.generatePeriod({ periodKey: '2026-09', labelTemplate: 'Tuition — [month] [year]', dueDate: '2026-09-01' });

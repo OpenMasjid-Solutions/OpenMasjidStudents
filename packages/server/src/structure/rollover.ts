@@ -35,7 +35,7 @@
  * EVERYTHING IS ONE TRANSACTION. A rollover half-applied — children moved but the year not flipped, or
  * fees raised and the leavers still active — is worse than one refused, and there is no undo for it.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../db';
 import { classes, courses, feePlans, schoolYears, studentFees, students, terms, families } from '../db/schema';
 import { rid } from '../db/ids';
@@ -220,6 +220,8 @@ export interface RolloverResult {
   withdrawn: number;
   plansChanged: number;
   termsCreated: number;
+  /** The year was already open, so this call changed nothing (a repeat of a rollover that went through). */
+  alreadyOpen: boolean;
 }
 
 /**
@@ -241,8 +243,24 @@ export function commitRollover(input: RolloverInput): RolloverResult {
       yearId = y.id;
       schoolId = y.schoolId;
     } else {
-      yearId = rid('syr');
       schoolId = input.year.schoolId ?? null;
+      // A REPEAT CHANGES NOTHING. The answer to a rollover can be lost, or a step after it can fail, and
+      // the office presses Start again. Children are moved from the class they are in NOW, so running it
+      // twice put everybody up two classes and opened the year twice.
+      const open = tx
+        .select({ id: schoolYears.id })
+        .from(schoolYears)
+        .where(
+          and(
+            schoolId ? eq(schoolYears.schoolId, schoolId) : isNull(schoolYears.schoolId),
+            eq(schoolYears.isCurrent, true),
+            eq(schoolYears.label, input.year.label),
+            eq(schoolYears.startYear, input.year.startYear),
+          ),
+        )
+        .get();
+      if (open) return { yearId: open.id, moved: 0, graduated: 0, withdrawn: 0, plansChanged: 0, termsCreated: 0, alreadyOpen: true };
+      yearId = rid('syr');
       tx.insert(schoolYears)
         .values({
           id: yearId,
@@ -324,6 +342,6 @@ export function commitRollover(input: RolloverInput): RolloverResult {
     else tx.update(schoolYears).set({ isCurrent: false, updatedAt: ts }).run();
     tx.update(schoolYears).set({ isCurrent: true, updatedAt: ts }).where(eq(schoolYears.id, yearId)).run();
 
-    return { yearId, moved, graduated, withdrawn, plansChanged, termsCreated };
+    return { yearId, moved, graduated, withdrawn, plansChanged, termsCreated, alreadyOpen: false };
   });
 }

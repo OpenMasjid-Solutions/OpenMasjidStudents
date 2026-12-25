@@ -1664,7 +1664,9 @@
     "sumAsk": "Every returning family goes on the re-admission list.",
     "sumNoAsk": "Nobody is put on the re-admission list yet.",
     "doneAsked": "{{created}} added to the re-admission list, {{existing}} were already on it.",
-    "doneNotAsked": "Nobody has been asked about returning yet — you can do that from Admissions."
+    "doneNotAsked": "Nobody has been asked about returning yet — you can do that from Admissions.",
+    "doneAlready": "This year was already started, so nobody was moved again.",
+    "openedRetry": "The new year has started and everybody has moved. Only the joining fees and the re-admission list are left — press Start to try those again."
   },
   "refund": {
     "title": "Refunds",

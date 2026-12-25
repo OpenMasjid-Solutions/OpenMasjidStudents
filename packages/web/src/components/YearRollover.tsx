@@ -25,6 +25,7 @@ import { fadeRise } from '../lib/motion';
 import { trpc, type RouterOutputs } from '../lib/trpc';
 import { formatMoney, parseCents } from '../lib/money';
 import { monthName } from '../lib/months';
+import { leaversToWithdraw } from '../lib/leavers';
 
 type Plan = RouterOutputs['structure']['yearRolloverPlan'];
 type Destination = Plan['classes'][number]['suggested'];
@@ -62,6 +63,8 @@ export function YearRollover({ schoolId, onDone }: { schoolId?: string; onDone?:
   const [step, setStep] = useState<Step>('classes');
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<RouterOutputs['structure']['yearRolloverCommit'] | null>(null);
+  /** The rollover itself went through but a step after it did not. Start then does only what is left. */
+  const [opened, setOpened] = useState<RouterOutputs['structure']['yearRolloverCommit'] | null>(null);
 
   // ── The draft. Empty means "as suggested" / "unchanged", so nothing is copied until it is touched.
   const [year, setYear] = useState<{ label: string; startYear: string; startMonth: string; endMonth: string } | null>(null);
@@ -123,11 +126,12 @@ export function YearRollover({ schoolId, onDone }: { schoolId?: string; onDone?:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d?.classes, moves, studentMoves]);
 
-  const withdrawIds = Object.entries(leaving).filter(([, on]) => on).map(([id]) => id);
+  const withdrawIds = leaversToWithdraw(graduating, leaving);
   const changedPlans = Object.entries(amounts)
     .map(([id, v]) => ({ id, cents: parseCents(v) }))
     .filter((p): p is { id: string; cents: number } => p.cents !== null && p.cents >= 0);
 
+  const busy = commit.isPending || yearUpdate.isPending || openRows.isPending;
   const at = STEPS.indexOf(step);
   const go = (n: 1 | -1) => {
     setErr(null);
@@ -137,14 +141,15 @@ export function YearRollover({ schoolId, onDone }: { schoolId?: string; onDone?:
   async function apply() {
     setErr(null);
     try {
-      const r = await commit.mutateAsync({
+      const r = opened ?? (await commit.mutateAsync({
         year: { label: yearEff.label.trim(), startYear: Number(yearEff.startYear), startMonth: Number(yearEff.startMonth), endMonth: Number(yearEff.endMonth), schoolId },
         classMoves: Object.fromEntries((d?.classes ?? []).map((c) => [c.id, destOf(c)])),
         studentMoves,
         withdraw: withdrawIds,
         planAmounts: Object.fromEntries(changedPlans.map((p) => [p.id, p.cents])),
         termsToCreate: withTerms ? (d?.termNames ?? []) : [],
-      });
+      }));
+      setOpened(r);
       // THE JOINING FEES AND THE RE-ADMISSION LIST GO ON THE YEAR THE ROLLOVER JUST MADE, after the
       // commit rather than inside it — `yearRolloverCommit` is the one writer of a rollover (§16),
       // and teaching it about admissions would make it the writer of two unrelated things. Both are
@@ -184,6 +189,7 @@ export function YearRollover({ schoolId, onDone }: { schoolId?: string; onDone?:
     return (
       <motion.div variants={fadeRise} initial="initial" animate="animate">
         <div className="notice" style={{ marginBlockEnd: '0.75rem' }}>{t('rollover.doneTitle', { label: yearEff.label })}</div>
+        {done.alreadyOpen && <p>{t('rollover.doneAlready')}</p>}
         <ul className="plain">
           <li>{t('rollover.doneMoved', { count: done.moved })}</li>
           <li>{t('rollover.doneGraduated', { count: done.graduated })}</li>
@@ -209,7 +215,12 @@ export function YearRollover({ schoolId, onDone }: { schoolId?: string; onDone?:
         ))}
       </ol>
 
-      {err && <div className="notice notice--warn" style={{ marginBlockEnd: '0.75rem' }}>{err}</div>}
+      {err && (
+        <div className="notice notice--warn" style={{ marginBlockEnd: '0.75rem' }}>
+          {err}
+          {opened && <><br />{t('rollover.openedRetry')}</>}
+        </div>
+      )}
 
       {step === 'classes' && (
         <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
@@ -502,15 +513,15 @@ export function YearRollover({ schoolId, onDone }: { schoolId?: string; onDone?:
             className="btn btn--primary"
             style={{ marginBlockStart: '0.75rem', minHeight: '3rem', padding: '0.8rem 1.4rem' }}
             onClick={() => void apply()}
-            disabled={commit.isPending || !yearEff.label.trim() || !Number(yearEff.startYear)}
+            disabled={busy || !yearEff.label.trim() || !Number(yearEff.startYear)}
           >
-            {commit.isPending ? t('rollover.applying') : t('rollover.apply', { label: yearEff.label })}
+            {busy ? t('rollover.applying') : t('rollover.apply', { label: yearEff.label })}
           </button>
         </section>
       )}
 
       <div className="inline-form glass-inset" style={{ alignItems: 'center' }}>
-        <button type="button" className="btn btn--ghost" onClick={() => go(-1)} disabled={at === 0}>{t('common.back')}</button>
+        <button type="button" className="btn btn--ghost" onClick={() => go(-1)} disabled={at === 0 || busy || (!!opened && step === 'joining')}>{t('common.back')}</button>
         <span className="spacer" />
         <span className="hint">{t('firstRun.of', { n: at + 1, total: STEPS.length })}</span>
         {at < STEPS.length - 1 && <button type="button" className="btn btn--primary" onClick={() => go(1)}>{t('firstRun.next')}</button>}
