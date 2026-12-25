@@ -125,7 +125,7 @@ export function auditActor(ctx: Context): { userId: string | null; role: string;
  * Deliberately NOT `auditActor`. The audit log wants the account identity, which is the username: it
  * is unique, it is what an admin disables, and it is the right thing for a forensic trail. A payment
  * row is read by the OFFICE, asking "who took this cash?", and the useful answer is the person's name
- * — which staff accounts are created with (Staff → Name). So: the display name when there is one, the
+ * — which staff accounts are created with (Settings → Team & access). So: the display name when there is one, the
  * username when there isn't.
  *
  * An OpenMasjidOS SSO session has no local account, so there is no name of ours to use and it is

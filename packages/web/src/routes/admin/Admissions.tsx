@@ -23,6 +23,7 @@ import { motion } from 'motion/react';
 import { ArrowDown, ArrowUp, Inbox, UserPlus } from 'lucide-react';
 import { trpc } from '../../lib/trpc';
 import { ConsentCheck } from '../../components/ConsentCheck';
+import { SubTabs } from '../../components/SubTabs';
 import { cn } from '../../lib/cn';
 import { staggerContainer, staggerItem } from '../../lib/motion';
 import { formatDate } from '../../lib/dates';
@@ -107,14 +108,12 @@ export function Admissions() {
       {/* Two halves of one desk: families asking for the first time, and families being asked to
           confirm another year. Different work, same fortnight, so they are one screen with a switch
           rather than two dock items competing for the same corner of an office's attention. */}
-      <div className="filter-bar" role="group" aria-label={t('admissions.title')}>
-        <button type="button" className={cn('btn btn--ghost btn--sm', view === 'inquiries' && 'is-active')} aria-pressed={view === 'inquiries'} onClick={() => setView('inquiries')}>
-          {t('admissions.viewInquiries')}
-        </button>
-        <button type="button" className={cn('btn btn--ghost btn--sm', view === 'readmission' && 'is-active')} aria-pressed={view === 'readmission'} onClick={() => setView('readmission')}>
-          {t('admissions.viewReadmission')}
-        </button>
-      </div>
+      <SubTabs
+        label={t('admissions.title')}
+        active={view}
+        onChange={setView}
+        tabs={[{ id: 'inquiries', label: t('admissions.viewInquiries') }, { id: 'readmission', label: t('admissions.viewReadmission') }]}
+      />
 
       {view === 'readmission' ? (
         <Readmissions />

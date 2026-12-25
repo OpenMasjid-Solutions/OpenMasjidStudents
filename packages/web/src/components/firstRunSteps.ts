@@ -29,4 +29,4 @@ export type SetupStep = (typeof SETUP_STEPS)[number];
 export const SETUP_STEPS_BEFORE_IMPORT = ['year', 'classes', 'fees'] as const;
 
 /** What each tab is for, in the dock's own order so the list reads left to right along it. */
-export const SETUP_TOUR = ['dashboard', 'students', 'year', 'structure', 'billing', 'staff', 'settings'] as const;
+export const SETUP_TOUR = ['dashboard', 'students', 'admissions', 'classes', 'billing', 'settings'] as const;

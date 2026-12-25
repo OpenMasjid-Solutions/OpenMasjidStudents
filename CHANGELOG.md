@@ -59,11 +59,17 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 
 ### Also in this release
 
-- **Settings is easier to find your way around.** The sections are listed down the side, or in a strip you
+- **The bottom menu has six tabs instead of eight, each with its name on it.** Year view and Structure are
+  now one tab, **Classes**, with a switch at the top: “This year” and “Years & classes”. Staff moved to
+  **Settings → Team & access**. Nothing was removed.
+- **Settings is easier to find your way around.** Six sections are listed down the side, or in a strip you
   can swipe on a phone, and match OpenMasjidOS. Every setting has a plain name and one line saying what it
   does, on/off choices are switches that save at once, and rarely used options moved to **Advanced**.
 - Buttons and links are easier to read in Light mode, and the background no longer repeats on long pages.
-- The bottom menu fits on one row on a phone, and stays on the screen in right-to-left languages.
+- The bottom menu fits on one row on a phone, and stays on the screen in right-to-left languages. The page
+  no longer shows through it, and no button or box ends up stuck behind it at the end of a page.
+- The date shows under the clock on phones too, and the smallest gray text is easier to read in both themes.
+- First time setup on the Dashboard says what it does in two short sentences.
 - A number outside the allowed range in Settings says which numbers are allowed, and a refused value anywhere
   in the app is explained in words instead of code.
 - Opening the app by its address on the masjid's own network no longer logs a certificate error in the
@@ -91,7 +97,7 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 - Admitting a brother or sister into a household that already exists no longer lists the same parent
   twice.
 - Changing or resetting a password cancels any reset link still unused for that account, including when
-  an admin resets it under Staff.
+  an admin resets it under Settings → Team & access.
 - An account on a temporary password can do nothing but choose a new one or sign out. The server enforces
   it now, including on printed sheets, where before only the screen did.
 - A request the server cannot read, or an unexpected failure outside the main app screens, answers with a

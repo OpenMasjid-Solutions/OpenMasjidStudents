@@ -480,7 +480,10 @@ filtered against an allow-list on read — the `YEAR_VIEW_COLUMNS` pattern, whos
 reason ("so a stale/hand-edited row can never widen what is exposed"). That is a fixed catalog with
 switches, **not** user-defined custom fields, which stay out. Settings has the
 same section list OpenMasjidOS has (`.settings-layout`, 0.54.0) — this app has no react-router at all, so
-it is the same shape and not the same code. A visited section stays mounted, so leaving it does not lose a
+it is the same shape and not the same code. **Six sections, and six tabs in the dock, are the most either
+may have**: a section with several parts gets a switch at the top of it (`SubTabs`), and so does Classes,
+which holds the year view and Structure; `lib/adminPath.ts` keeps the old tab names working as addresses.
+Staff lives in Settings → Team & access. A visited section stays mounted, so leaving it does not lose a
 half-typed change. **Rarely used and technical options go under Advanced, and a warning about money,
 autopay or privacy always sits in plain view beside its switch, wherever that switch is.**
 

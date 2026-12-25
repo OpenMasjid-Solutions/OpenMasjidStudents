@@ -180,7 +180,7 @@ The complete feature set, by area.
   leaves it out rather than promising money that will not be collected.
 - **Itemized lines** with one canonical order (tuition → charges → credits), used by both the
   display and the allocator, so a balance never appears against the wrong line.
-- **Year view** — a grid of every child against every month of the year, showing at a glance who
+- **Classes → This year** — a grid of every child against every month of the year, showing at a glance who
   has been billed and who has paid, with **configurable columns**.
 - **Mid-year go-live.** A madrasa adopting this in February records what each child brings with
   them **exactly once**: a past-dated "balance carried forward" invoice if they owe, or a dated

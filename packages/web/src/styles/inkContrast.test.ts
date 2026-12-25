@@ -53,8 +53,18 @@ function tokenIn(selector: string, name: string): string {
   return m![1]!;
 }
 
+const shell = readFileSync(`${here}shell.css`, 'utf8');
+
 /** AA for normal text. Every one of these is a button label. */
 const AA = 4.5;
+
+describe('the quietest ink', () => {
+  it('is readable on a panel in both themes', () => {
+    const [dark, light] = [...shell.matchAll(/--color-ink-faint:\s*(#[0-9a-fA-F]{6})/g)].map((m) => m[1]!);
+    expect(contrast(dark!, '#082230')).toBeGreaterThanOrEqual(AA);
+    expect(contrast(light!, tokenIn('[data-theme="light"]', '--color-surface-overlay'))).toBeGreaterThanOrEqual(AA);
+  });
+});
 
 describe('every accent carries readable ink', () => {
   it('defines onPrimary for all five', () => {

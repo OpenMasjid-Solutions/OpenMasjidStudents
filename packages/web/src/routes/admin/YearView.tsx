@@ -13,7 +13,7 @@
  *
  *  Phone-first: the grid scrolls horizontally with the name column pinned, which is the only
  *  treatment that keeps 12 months usable on a phone. */
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Wallet, Settings2, Printer } from 'lucide-react';
 import { cn } from '../../lib/cn';
@@ -99,7 +99,8 @@ export function classBlocks<R extends GroupableRow>(rows: R[]): ClassBlock<R>[] 
   return blocks;
 }
 
-export function YearView({ canConfigure }: { canConfigure: boolean }) {
+/** `tabs` is the switch between the two halves of Classes. Finance has only this half, so it has none. */
+export function YearView({ canConfigure, tabs }: { canConfigure: boolean; tabs?: ReactNode }) {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const { open } = useWindows();
@@ -187,7 +188,7 @@ export function YearView({ canConfigure }: { canConfigure: boolean }) {
     // edges of the screen left empty. See admin.css.
     <div className="page page--wide">
       <div className="admin-header no-print">
-        <h1 className="page-title" style={{ fontSize: '1.5rem' }}>{t('year.title')}</h1>
+        <h1 className="page-title" style={{ fontSize: '1.5rem' }}>{t(tabs ? 'nav.classes' : 'nav.year')}</h1>
         {years.data && years.data.length > 0 && (
           <select
             className="input glass-inset"
@@ -216,10 +217,11 @@ export function YearView({ canConfigure }: { canConfigure: boolean }) {
         )}
       </div>
 
+      {tabs}
       <SchoolTabs requireOne />
 
       {/* ── Configure: which optional columns show. The school year itself is configured on the
-             Structure tab — one place for it, and that tab can also edit an existing year. ───── */}
+             other half of Classes — one place for it, and it can also edit an existing year. ───── */}
       {canConfigure && showConfig && (
         <section className="section glass no-print" style={{ padding: '1rem 1.1rem' }}>
           <div className="section-head"><h2>{t('year.configure')}</h2></div>

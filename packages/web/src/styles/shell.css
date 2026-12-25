@@ -31,34 +31,147 @@
   padding-inline: max(1.25rem, env(safe-area-inset-left, 0px)) max(1.25rem, env(safe-area-inset-right, 0px));
 }
 
-/* The floating dock sits over the home-bar area on an iPhone, where a swipe belongs to the OS rather than
-   to us. `.app-main`'s bottom padding is widened to match (admin.css's phone block). */
-.dock {
-  inset-block-end: max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));
-  /* Centered by margins, not by upstream's "start at 50%, shift back by half". That shift always goes
-     left, so in right-to-left it pushed the dock off the screen, and starting at 50% left it only half
-     a phone's width, which folded eight buttons into three rows. */
+/* Not stuck to the top, as upstream's no longer is: it has no background, so whatever scrolled under it
+   printed through the name and the clock. */
+.topbar {
+  position: relative;
+}
+/* The app's name and the clock each stay on one line, down to a 360px phone. */
+.admin-brand,
+.topclock {
+  white-space: nowrap;
+}
+@media (max-width: 24rem) {
+  .topbar {
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+  .admin-brand {
+    font-size: 0.9rem;
+  }
+}
+
+/* The quietest ink is still text people have to read: upstream's is 2.2:1 on a light panel and 3:1 on a
+   dark one. */
+:root,
+[data-theme='dark'] {
+  --color-ink-faint: #8695AE;
+}
+[data-theme='light'] {
+  --color-ink-faint: #566579;
+}
+
+/* ── The dock ─────────────────────────────────────────────────────────────────
+ * An icon and a word on every button: a tablet or phone has no hover to explain an icon. Matches the
+ * labeled dock in OpenMasjidOS, written here because `app.css` is still the older port. Every page leaves
+ * `--dock-clearance` at its end, and the browser keeps the same room when it jumps to a field.
+ */
+:root {
+  --dock-clearance: calc(8rem + env(safe-area-inset-bottom, 0px));
+}
+html:has(.dock) {
+  scroll-padding-block: 1rem var(--dock-clearance);
+}
+.app-main {
+  padding-block-end: var(--dock-clearance);
+}
+.dock.glass-dock {
+  position: fixed;
+  inset-block-end: calc(1rem + env(safe-area-inset-bottom, 0px));
+  /* Centered by margins: upstream's "start at 50%, shift back by half" always shifts left, so in
+     right-to-left it pushed the dock off the screen. */
   inset-inline: 0;
   margin-inline: auto;
-  width: fit-content;
+  transform: none;
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  gap: 0.3rem;
+  padding: 0.4rem;
+  /* Solid, so the page scrolling behind it never shows through the words. */
+  background-color: var(--color-surface-overlay);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dock-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+  width: auto;
+  height: 2.75rem;
+  padding-inline: 0.8rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dock-item svg {
+  flex-shrink: 0;
+}
+/* No lift: a button this tall would push through the dock's edge, and a tap leaves it stuck up. */
+.dock-item:hover {
   transform: none;
 }
-/* The same shift, on the label and the dot above a button. */
-[dir='rtl'] .dock-pop,
+.dock-label {
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 [dir='rtl'] .dock-dot {
   left: 50%;
   right: auto;
 }
-/* All eight tabs on one row, down to a 360px phone. */
-@media (max-width: 30rem) {
-  .dock {
-    gap: 0.1rem;
+/* The tabs fit one row. Minimized windows wrap onto a second, which --dock-clearance leaves room for. */
+@media (max-width: 56rem) {
+  .dock-item {
+    padding-inline: 0.6rem;
+  }
+}
+/* Phones: the word goes under the icon, and six share the width of a 360px screen. */
+@media (max-width: 40rem) {
+  .dock.glass-dock {
+    gap: 0;
+    padding: 0.3rem;
+    width: calc(100% - 1rem);
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .dock-item {
-    width: 2.3rem;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 0.2rem;
+    height: 3.25rem;
+    min-width: 2.75rem;
+    padding-inline: 0.2rem;
+    font-size: 0.7rem;
+  }
+  .dock-item--window .dock-label {
+    max-width: 4rem;
   }
 }
 
+/* The switch between the views inside one page. The look is the parent portal's `.fam-tabs`. */
+.sub-tabs {
+  width: fit-content;
+  max-width: 100%;
+  margin-block-end: 1rem;
+}
+.sub-tabs .fam-tab {
+  flex-basis: auto;
+  padding-inline: 1.1rem;
+  white-space: nowrap;
+}
+@media (max-width: 40rem) {
+  .sub-tabs {
+    width: auto;
+  }
+  .sub-tabs .fam-tab {
+    padding-inline: 0.4rem;
+    white-space: normal;
+  }
+}
 
 /* ── App-style top-bar chrome — matches Kiosk/Donations/Display, NOT the OS glass
    clock/profile (§15: copy the apps, not the platform). Loaded after the ported
@@ -79,7 +192,7 @@
   font-size: 0.72rem;
   color: var(--text-on-scene-muted);
 }
-@media (max-width: 420px) {
+@media (max-width: 22rem) {
   .topclock-date { display: none; }
 }
 
@@ -305,10 +418,6 @@ div.scene:not(.scene--image)::before {
  * The list, the switches and the rows are OpenMasjidOS's own (app.css). These are the few things that
  * differ here, kept out of the port so it can be re-synced.
  */
-/* Below our top bar, which is sticky too. The platform's is not. */
-.settings-nav {
-  inset-block-start: 5rem;
-}
 /* The platform's items are links; ours are buttons, because there is no router here. */
 .settings-nav__item {
   text-align: start;
@@ -319,9 +428,16 @@ div.scene:not(.scene--image)::before {
     min-height: 2.75rem;
     white-space: nowrap;
   }
+  /* Words only, so all six show at once on a tablet. */
+  .settings-nav__item svg {
+    display: none;
+  }
 }
-/* `.hint`'s faint ink is 2.4:1 in light. In Settings the hints ARE the explanation, so they get the
-   readable one. */
+/* Three buttons per person do not fit one line beside the list of sections. */
+.settings-pane .data-table td.actions {
+  white-space: normal;
+}
+/* In Settings the hints ARE the explanation, so they get the stronger ink. */
 .settings-pane .hint {
   color: var(--color-ink-muted);
 }

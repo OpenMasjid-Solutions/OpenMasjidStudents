@@ -12,6 +12,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SceneBackground } from '../../components/SceneBackground';
+import { Clock } from '../../components/Clock';
 import { ProfileMenu } from '../../components/ProfileMenu';
 import { MasjidMark } from '../../components/Glyphs';
 import { trpc } from '../../lib/trpc';
@@ -45,6 +46,7 @@ export function FamilyApp() {
           {t('family.title')}
         </span>
         <span className="spacer" />
+        <Clock />
         <ProfileMenu onSignedOut={onSignedOut} />
       </header>
       <main className="family-main">

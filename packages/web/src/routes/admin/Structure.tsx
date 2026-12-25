@@ -16,7 +16,7 @@
  * money and roster history stay intact. Archiving a class unplaces its students first (the server
  * does that in one transaction) and tells you how many moved.
  */
-import { lazy, Suspense, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRightLeft, CalendarRange, Layers, Pencil, Plus, School, UserPlus } from 'lucide-react';
@@ -45,7 +45,7 @@ interface YearEdit {
   readmissionFee: string;
 }
 
-export function Structure() {
+export function Structure({ tabs }: { tabs: ReactNode }) {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const { open, closeByKey } = useWindows();
@@ -287,7 +287,7 @@ export function Structure() {
   /**
    * Confirmations on this screen (0.48.0). It had none, and everything on it is a one-press change to the
    * shape of the whole madrasah: archiving a course hides it and every class inside it, archiving a class
-   * leaves its children unplaced, deleting a school or a year moves what the Year view shows.
+   * leaves its children unplaced, deleting a school or a year moves what the year view shows.
    *
    * Each message says WHAT HAPPENS rather than asking whether the office is sure — the useful half of a
    * confirmation is the sentence, not the second click.
@@ -316,8 +316,10 @@ export function Structure() {
   return (
     <motion.div className="page" variants={fadeRise} initial="initial" animate="animate">
       <div className="admin-header">
-        <h1 className="page-title" style={{ fontSize: '1.5rem' }}>{t('structure.title')}</h1>
+        <h1 className="page-title" style={{ fontSize: '1.5rem' }}>{t('nav.classes')}</h1>
       </div>
+
+      {tabs}
 
       {/* Which school is being configured. Draws nothing when there is only one. */}
       <SchoolTabs requireOne />

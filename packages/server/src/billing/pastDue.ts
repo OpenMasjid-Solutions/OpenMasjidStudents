@@ -23,7 +23,7 @@
  *     the platform channel carries a count and a total and no names at all (§14).
  *
  * A family with NO email on file is not a failure and is not retried into a cooldown — they simply
- * cannot be reached this way, which is exactly what Settings → Emails to parents now lists, so the office can
+ * cannot be reached this way, which is exactly what Settings → Messages & alerts now lists, so the office can
  * ring them instead.
  */
 import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
@@ -269,7 +269,7 @@ export async function runPastDue(asOf: string, opts: { force?: boolean } = {}): 
           // counts differ and an office would otherwise wonder why 9 students produced 5 emails.
           chasing
             ? `Parents are being reminded automatically — one message per household (${chase.length} ${chase.length === 1 ? 'household' : 'households'}), at most once every ${cfg.everyDays} days.`
-            : 'Parent reminders are switched off on both channels, so nobody has been told but you (Settings → Emails to parents, Settings → WhatsApp).',
+            : 'Parent reminders are switched off on both channels, so nobody has been told but you (Settings → Messages & alerts).',
         ].join('\n'),
         // No household, no child, no name beside an amount (§14) — this copy goes to the masjid webhook
         // and the OpenMasjidOS alert channel, which are third-party sinks.

@@ -477,7 +477,7 @@ export function alertEmail(schoolName: string, title: string, body: string, appU
     title,
     [esc(body)],
     appUrl ? { label: 'Open the app', url: appUrl } : undefined,
-    `You're receiving this because your email address is on the alert list for ${schoolName}. An admin can change that in Settings → Staff alerts.`,
+    `You're receiving this because your email address is on the alert list for ${schoolName}. An admin can change that in Settings → Messages & alerts.`,
     { contact: false },
   );
   return { subject, text, html };

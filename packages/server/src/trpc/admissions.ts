@@ -538,7 +538,7 @@ export const admissionsRouter = router({
    */
   kioskStart: adminProcedure.mutation(({ ctx }) => {
     if (!getAdmissions().kiosk) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Turn on tablet mode in Settings → Admissions first.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Turn on tablet mode in Settings → Students & admissions first.' });
     }
     // The address this admin reached us by (LAN at the masjid, public from outside) — see
     // `mintKioskToken`. `x-forwarded-proto` is only

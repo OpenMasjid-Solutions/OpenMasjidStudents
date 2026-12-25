@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 OpenMasjid-Solutions
-/** Staff accounts — create admin or finance users (temp password → forced change on first login),
+/** Settings → Team & access: staff accounts — create admin or finance users (temp password → forced change on first login),
  *  change a colleague's role, enable/disable, and reset a password. Admin-only.
  *
  *  A role change bites immediately: the server reads the live role on every request, so there is no
@@ -8,9 +8,7 @@
  *  last admin, or acting on your own account), and this UI surfaces those refusals as plain text
  *  rather than hiding the buttons — an explanation is more use than a mystery. */
 import { useState, type FormEvent } from 'react';
-import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { fadeRise } from '../../lib/motion';
 import { formatUsPhone } from '../../lib/phone';
 import { trpc, type RouterOutputs } from '../../lib/trpc';
 
@@ -139,21 +137,20 @@ export function Staff() {
   }
 
   return (
-    <motion.div className="page" variants={fadeRise} initial="initial" animate="animate">
-      <div className="admin-header"><h1 className="page-title" style={{ fontSize: '1.5rem' }}>{t('staff.title')}</h1></div>
-      <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
+      <section className="panel glass">
+        <h2 className="panel-title">{t('staff.title')}</h2>
         {(list.data ?? []).length === 0 ? (
           <p className="muted" style={{ fontSize: '0.9rem' }}>{t('staff.noStaff')}</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
+            <table className="data-table stack-phone">
               <thead><tr><th>{t('staff.username')}</th><th>{t('staff.name')}</th><th>{t('staff.role')}</th>{multiSchool && <th>{t('staff.schools')}</th>}<th>{t('staff.waPhone')}</th><th>{t('directory.status')}</th><th className="actions" /></tr></thead>
               <tbody>
                 {list.data?.map((u) => (
                   <tr key={u.id}>
-                    <td>{u.username}{u.mustChangePassword && <span className="chip is-accent" style={{ marginInlineStart: '0.4rem' }}>{t('staff.tempPw')}</span>}</td>
-                    <td>{u.displayName ?? '—'}</td>
-                    <td>
+                    <td className="row-title">{u.username}{u.mustChangePassword && <span className="chip is-accent" style={{ marginInlineStart: '0.4rem' }}>{t('staff.tempPw')}</span>}</td>
+                    <td data-label={t('staff.name')}>{u.displayName ?? '—'}</td>
+                    <td data-label={t('staff.role')}>
                       {/* Changing this takes effect on their next request — no re-login needed. */}
                       <select
                         className="input glass-inset"
@@ -168,7 +165,7 @@ export function Staff() {
                       </select>
                     </td>
                     {multiSchool && (
-                      <td>
+                      <td data-label={t('staff.schools')}>
                         {/* Nothing ticked = all schools, and the label says so rather than showing an
                             empty set that reads like "no access". */}
                         {u.schoolIds.length === 0 && <span className="chip is-muted" style={{ marginInlineEnd: '0.35rem' }}>{t('staff.allSchools')}</span>}
@@ -187,7 +184,7 @@ export function Staff() {
                     )}
                     {/* A column rather than only an editor: "who in this office can be reached on their
                         phone?" is a question an admin asks of the whole list at once. */}
-                    <td>
+                    <td data-label={t('staff.waPhone')}>
                       {u.phone ? (
                         <>
                           {formatUsPhone(u.phone)}
@@ -197,7 +194,7 @@ export function Staff() {
                         <span className="muted">—</span>
                       )}
                     </td>
-                    <td>{u.status === 'active' ? <span className="chip">{t('directory.active')}</span> : <span className="chip is-muted">{t('staff.disabled')}</span>}</td>
+                    <td data-label={t('directory.status')}>{u.status === 'active' ? <span className="chip">{t('directory.active')}</span> : <span className="chip is-muted">{t('staff.disabled')}</span>}</td>
                     <td className="actions">
                       <button type="button" className="btn btn--ghost btn--sm" onClick={() => toggle(u.id, u.status, u.username)} disabled={setStatus.isPending}>{u.status === 'active' ? t('staff.disable') : t('staff.enable')}</button>
                       <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPwFor({ id: u.id, username: u.username, tempPassword: '' })}>{t('staff.resetPw')}</button>
@@ -292,6 +289,5 @@ export function Staff() {
         </form>
         {err && <p className="form-error">{err}</p>}
       </section>
-    </motion.div>
   );
 }

@@ -13,18 +13,23 @@ import { SchoolProvider } from '../../components/SchoolTabs';
 import { AppShell } from '../../components/AppShell';
 import { FINANCE_ITEMS, type FinanceSection } from '../../components/Dock';
 import { trpc } from '../../lib/trpc';
+import { stripBase } from '../../lib/base';
+import { placeFor } from '../../lib/adminPath';
 import { Billing } from '../admin/Billing';
 import { YearView } from '../admin/YearView';
 import { Students } from '../admin/Students';
 
 export function FinanceApp() {
   const utils = trpc.useUtils();
-  const [section, setSection] = useState<FinanceSection>('billing');
+  const [section, setSection] = useState<FinanceSection>(() => {
+    const { section: s } = placeFor(stripBase(window.location.pathname));
+    return s === 'classes' ? 'year' : s === 'students' ? 'students' : 'billing';
+  });
   const onSignedOut = () => void utils.auth.session.invalidate();
   return (
     <WindowsProvider>
       {/* Finance shares the Students and Year screens with admin, so it needs the same school
-          switcher — and a finance account limited to one school (Staff → Schools) sees only that
+          switcher — and a finance account limited to one school (Settings → Team & access) sees only that
           one's tab. Without the provider those screens would render with no switcher at all. */}
       <SchoolProvider>
         <AppShell items={FINANCE_ITEMS} active={section} onNavigate={(s) => setSection(s as FinanceSection)} onSignedOut={onSignedOut}>

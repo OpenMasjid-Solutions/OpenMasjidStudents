@@ -4,7 +4,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { Trash2, Send, School, IdCard, UserPlus, FileText, Mail, MessageCircle, Bell, CreditCard, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { Trash2, Send, School, GraduationCap, MessageCircle, CreditCard, UserCog, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { fadeRise } from '../../lib/motion';
 import { cn } from '../../lib/cn';
 import { formatUsPhone, telHref } from '../../lib/phone';
@@ -14,6 +14,8 @@ import { useSaveStripeAccount } from '../../lib/stripeAccount';
 import { AlertChoices, NumberBox, SaveNote, SwitchRow, Warn, useSave } from '../../components/SettingsUI';
 import { WhatsAppLimits, WhatsAppSettings } from '../../components/WhatsAppSettings';
 import { StudentFieldsSettings } from '../../components/StudentFieldsSettings';
+import { SubTabs } from '../../components/SubTabs';
+import { Staff } from './Staff';
 import { AdmissionsAdvanced, AdmissionsSettings } from '../../components/AdmissionsSettings';
 
 /**
@@ -24,28 +26,34 @@ import { AdmissionsAdvanced, AdmissionsSettings } from '../../components/Admissi
  * Order follows how an office sets the app up, and Advanced is last because nobody needs it to run a
  * madrasah: website code, limits, and the one switch that can send a child's name outside the masjid.
  */
-const SECTIONS: { id: string; icon: LucideIcon; pane: () => ReactNode }[] = [
-  { id: 'school', icon: School, pane: () => <SchoolPane /> },
-  { id: 'students', icon: IdCard, pane: () => <StudentFieldsSettings /> },
-  { id: 'admissions', icon: UserPlus, pane: () => <AdmissionsSettings /> },
-  { id: 'wording', icon: FileText, pane: () => <WordingPane /> },
-  { id: 'emails', icon: Mail, pane: () => <EmailsPane /> },
-  { id: 'whatsapp', icon: MessageCircle, pane: () => <WhatsAppSettings /> },
-  { id: 'alerts', icon: Bell, pane: () => <AlertsPane /> },
-  { id: 'payments', icon: CreditCard, pane: () => <PaymentsPane /> },
-  { id: 'advanced', icon: SlidersHorizontal, pane: () => <AdvancedPane /> },
+const SECTIONS: { id: string; icon: LucideIcon; panes: { id: string; pane: () => ReactNode }[] }[] = [
+  { id: 'school', icon: School, panes: [{ id: 'details', pane: () => <SchoolPane /> }, { id: 'wording', pane: () => <WordingPane /> }] },
+  { id: 'students', icon: GraduationCap, panes: [{ id: 'fields', pane: () => <StudentFieldsSettings /> }, { id: 'admissions', pane: () => <AdmissionsSettings /> }] },
+  {
+    id: 'messages',
+    icon: MessageCircle,
+    panes: [{ id: 'emails', pane: () => <EmailsPane /> }, { id: 'whatsapp', pane: () => <WhatsAppSettings /> }, { id: 'alerts', pane: () => <AlertsPane /> }],
+  },
+  { id: 'payments', icon: CreditCard, panes: [{ id: 'payments', pane: () => <PaymentsPane /> }] },
+  { id: 'team', icon: UserCog, panes: [{ id: 'team', pane: () => <Staff /> }] },
+  { id: 'advanced', icon: SlidersHorizontal, panes: [{ id: 'advanced', pane: () => <AdvancedPane /> }] },
 ];
 
-export function Settings() {
+export function Settings({ start = 'school' }: { start?: string }) {
   const { t } = useTranslation();
-  const [current, setCurrent] = useState(SECTIONS[0]!.id);
-  /** A section stays mounted once opened, so half-written wording survives a look at another one. */
-  const [opened, setOpened] = useState<string[]>([current]);
+  const [current, setCurrent] = useState(() => SECTIONS.find((s) => s.id === start) ?? SECTIONS[0]!);
+  /** Which tab each section was left on, so coming back to one returns to the same place. */
+  const [tab, setTab] = useState<Record<string, string>>({});
+  const paneOf = (s: typeof current) => tab[s.id] ?? s.panes[0]!.id;
+  const shown = paneOf(current);
+  /** A tab stays mounted once opened, so half-written wording survives a look at another one. */
+  const [opened, setOpened] = useState<string[]>([shown]);
   const pane = useRef<HTMLDivElement>(null);
 
-  function show(id: string) {
-    setCurrent(id);
-    setOpened((o) => (o.includes(id) ? o : [...o, id]));
+  function show(section: typeof current, paneId = paneOf(section)) {
+    setCurrent(section);
+    setTab((all) => ({ ...all, [section.id]: paneId }));
+    setOpened((o) => (o.includes(paneId) ? o : [...o, paneId]));
     // From far down a long section, the next one would otherwise open somewhere in its middle.
     if ((pane.current?.getBoundingClientRect().top ?? 0) < 0) window.scrollTo({ top: 0 });
   }
@@ -59,27 +67,35 @@ export function Settings() {
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={t('settings.title')}>
-          {SECTIONS.map(({ id, icon: Icon }) => (
+          {SECTIONS.map((s) => (
             <button
-              key={id}
+              key={s.id}
               type="button"
-              className={cn('settings-nav__item', current === id && 'is-active')}
-              aria-current={current === id ? 'page' : undefined}
+              className={cn('settings-nav__item', current.id === s.id && 'is-active')}
+              aria-current={current.id === s.id ? 'page' : undefined}
               onClick={(e) => {
-                show(id);
+                show(s);
                 // On a phone the list is a strip: bring the one just picked fully into view.
                 e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' });
               }}
             >
-              <Icon size={16} aria-hidden="true" />
-              <span>{t(`settings.section.${id}`)}</span>
+              <s.icon size={16} aria-hidden="true" />
+              <span>{t(`settings.section.${s.id}`)}</span>
             </button>
           ))}
         </nav>
 
         <div className="settings-pane" ref={pane}>
-          {SECTIONS.filter((s) => opened.includes(s.id)).map((s) => (
-            <div key={s.id} hidden={s.id !== current}>{s.pane()}</div>
+          {current.panes.length > 1 && (
+            <SubTabs
+              label={t(`settings.section.${current.id}`)}
+              active={shown}
+              onChange={(id) => show(current, id)}
+              tabs={current.panes.map((p) => ({ id: p.id, label: t(`settings.tab.${p.id}`) }))}
+            />
+          )}
+          {SECTIONS.flatMap((s) => s.panes).filter((p) => opened.includes(p.id)).map((p) => (
+            <div key={p.id} hidden={p.id !== shown}>{p.pane()}</div>
           ))}
         </div>
       </div>

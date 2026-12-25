@@ -9,12 +9,12 @@
  */
 import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LayoutGrid, GraduationCap, Wallet, CalendarRange, Layers, UserCog, Inbox, Settings as SettingsIcon, AppWindow } from 'lucide-react';
+import { LayoutGrid, GraduationCap, Wallet, Layers, CalendarRange, Inbox, Settings as SettingsIcon, AppWindow } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useWindows } from './Windows';
 
 /** Admin sections (Dock is generic; this union just types the admin shell's state). */
-export type Section = 'dashboard' | 'students' | 'admissions' | 'year' | 'structure' | 'billing' | 'staff' | 'settings';
+export type Section = 'dashboard' | 'students' | 'admissions' | 'classes' | 'billing' | 'settings';
 /** Finance sections — finance runs billing, and READS the year view and the student roster (§5). */
 export type FinanceSection = 'billing' | 'year' | 'students';
 
@@ -25,16 +25,15 @@ export interface DockItem {
   labelKey: string;
 }
 
+/** Six at most: with a label under each icon, that is what one row of a phone holds. */
 export const ADMIN_ITEMS: DockItem[] = [
   { id: 'dashboard', icon: <LayoutGrid size={20} />, labelKey: 'nav.dashboard' },
   { id: 'students', icon: <GraduationCap size={20} />, labelKey: 'nav.students' },
   // Beside Students rather than at the end: an inquiry becomes a student, and the two screens are
   // worked in the same half-hour. Admin only, like everything in §4a, and so LAN-only.
   { id: 'admissions', icon: <Inbox size={20} />, labelKey: 'nav.admissions' },
-  { id: 'year', icon: <CalendarRange size={20} />, labelKey: 'nav.year' },
-  { id: 'structure', icon: <Layers size={20} />, labelKey: 'nav.structure' },
+  { id: 'classes', icon: <Layers size={20} />, labelKey: 'nav.classes' },
   { id: 'billing', icon: <Wallet size={20} />, labelKey: 'nav.billing' },
-  { id: 'staff', icon: <UserCog size={20} />, labelKey: 'nav.staff' },
   { id: 'settings', icon: <SettingsIcon size={20} />, labelKey: 'nav.settings' },
 ];
 
@@ -51,19 +50,19 @@ export function Dock({ items, active, onNavigate }: { items: DockItem[]; active:
   return (
     <nav className="dock glass-dock" aria-label={t('nav.primary')}>
       {items.map((it) => (
-        <button key={it.id} type="button" className={cn('dock-item', active === it.id && 'is-active')} aria-label={t(it.labelKey)} onClick={() => onNavigate(it.id)}>
+        <button key={it.id} type="button" className={cn('dock-item', active === it.id && 'is-active')} aria-current={active === it.id ? 'page' : undefined} onClick={() => onNavigate(it.id)}>
           {it.icon}
-          <span className="dock-pop"><span className="dock-tip glass-raised">{t(it.labelKey)}</span></span>
+          <span className="dock-label">{t(it.labelKey)}</span>
         </button>
       ))}
 
       {windows.length > 0 && <span className="dock-divider" aria-hidden="true" />}
 
       {windows.map((w) => (
-        <button key={w.id} type="button" className="dock-item dock-item--window" aria-label={w.title} onClick={() => restore(w.id)}>
+        <button key={w.id} type="button" className="dock-item dock-item--window" title={w.title} onClick={() => restore(w.id)}>
           <AppWindow size={20} />
           {w.minimized && <span className="dock-dot" aria-hidden="true" />}
-          <span className="dock-pop"><span className="dock-tip glass-raised">{w.title}</span></span>
+          <span className="dock-label">{w.title}</span>
         </button>
       ))}
     </nav>
