@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
-import { freshApp, makeCtx } from './harness';
+import { freshApp, makeCtx, quietStripe } from './harness';
 import { autopayEnrollments, autopayRuns, paymentMethods, paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, students, families, settings, auditLog } from '../src/db/schema';
 import type { Role } from '../src/db/schema';
 
@@ -63,6 +63,7 @@ describe('resolveStuckRuns', () => {
   let searchHit: { id: string; status: string } | null = null;
   let throwOn = false;
   const fakeStripe = {
+    ...quietStripe,
     paymentIntents: {
       retrieve: async (id: string) => {
         if (throwOn) throw new Error('network');

@@ -29,12 +29,22 @@
  * looking settled. A partial refund has no such derivation — it would need new money math in a second
  * place, and §16 keeps money math in one. The office's tool for giving part of it back is a credit on the
  * next bill (a negative charge), which is already there and already tested.
+ *
+ * MONEY ALSO LEAVES FROM STRIPE'S SIDE: somebody refunds in the Stripe dashboard, or a bank takes a
+ * payment back in a dispute. `recordStripeReturns` finds those on the daily reconciliation, so the ledger
+ * does not go on saying the masjid has money it gave back.
  */
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
-import { payments, students as students_ } from '../db/schema';
+import { auditLog, autopayEnrollments, payments, students as students_ } from '../db/schema';
 import { reversePayment } from '../billing/ledger';
 import { paidForByPayment } from '../billing/paidFor';
+import { formatMoney } from '../db/money';
+import { getCurrency, getSetting, setSetting, SETTING_KEYS } from '../settings';
+import { alertStaff } from '../alerts';
+import { audit } from '../audit';
+import { sendRefund } from '../mail/notify';
+import { pauseAutopay } from './autopay';
 import { stripeClient } from './stripe';
 import { makeLog } from '../logger';
 
@@ -60,6 +70,8 @@ export interface RefundableTx {
   /** The total across every child the transaction covered. */
   amountCents: number;
   route: RefundRoute;
+  /** Autopay is on for this household, so the re-opened bill would be charged again. */
+  autopayOn: boolean;
   /** Already reversed — the button is spent, and the row says so rather than disappearing. */
   refunded: boolean;
   memo: string | null;
@@ -151,6 +163,10 @@ export function refundableTransactions(opts: { limit?: number; query?: string } 
     db.select({ id: students_.id, fullName: students_.fullName }).from(students_).where(inArray(students_.id, [...new Set(rows.map((r) => r.studentId))])).all()
       .map((s) => [s.id, s.fullName]),
   );
+  const onAutopay = new Set(
+    db.select({ id: students_.id }).from(students_).innerJoin(autopayEnrollments, eq(autopayEnrollments.familyId, students_.familyId)).where(eq(autopayEnrollments.enabled, true)).all()
+      .map((s) => s.id),
+  );
 
   // What each payment settled, for the whole page in one go rather than per row.
   const forWhat = paidForByPayment(db, rows.filter((r) => !r.reversalOf).map((r) => r.id));
@@ -198,6 +214,8 @@ export function refundableTransactions(opts: { limit?: number; query?: string } 
          * `refundable` reports it separately so the screen can say so and disable the button.
          */
         route: pi ? 'stripe' : 'manual',
+        // The group is one household's, so its first child answers for all of them.
+        autopayOn: onAutopay.has(r.studentId),
         refunded: reversedIds.has(r.id),
         memo: r.memo,
         recordedByName: r.recordedByName,
@@ -267,13 +285,42 @@ export interface RefundResult {
   familyIds: string[];
 }
 
+type StripeApi = NonNullable<ReturnType<typeof stripeClient>>;
+const idOf = (v: string | { id: string } | null | undefined): string | null => (typeof v === 'string' ? v : (v?.id ?? null));
+
+/**
+ * Does the masjid still have this payment? `false` when it was already refunded at Stripe or lost in a
+ * dispute, `null` when this Stripe account has never heard of it (Donations and Kiosk may use another).
+ */
+async function stillHeld(stripe: StripeApi, pi: string): Promise<boolean | null> {
+  let charge: import('stripe').Stripe.Charge | null;
+  try {
+    const intent = await stripe.paymentIntents.retrieve(pi, { expand: ['latest_charge'] });
+    charge = intent.latest_charge as import('stripe').Stripe.Charge | null;
+  } catch (e) {
+    if ((e as { code?: string }).code === 'resource_missing') return null;
+    throw e;
+  }
+  if (charge?.refunded) return false;
+  if (charge?.disputed) {
+    const status = (await stripe.disputes.list({ payment_intent: pi, limit: 1 })).data[0]?.status;
+    if (status === 'lost') return false;
+    // Stripe refuses a refund mid-dispute. A `warning_…` is only a question from the bank, and can be refunded.
+    if (status === 'needs_response' || status === 'under_review') throw new Error('stripe_disputed');
+  }
+  return true;
+}
+
 /**
  * Give a whole transaction back.
  *
  * Idempotent at both ends: Stripe by request key, the ledger because `reversePayment` returns the existing
  * mirror rather than writing a second one. Pressing Refund twice refunds once.
+ *
+ * `alreadyReturned`: the money went back without this app, so only the ledger is put right. `'office'` is
+ * somebody saying so, checked against Stripe where possible; `'stripe'` is Stripe itself having told us.
  */
-export async function refundTransaction(key: string, actor: Actor): Promise<RefundResult> {
+export async function refundTransaction(key: string, actor: Actor, opts: { alreadyReturned?: 'office' | 'stripe' } = {}): Promise<RefundResult> {
   const rows = rowsOf(key);
   if (!rows.length) throw new Error('payment not found');
   if (rows.some((r) => r.amountCents <= 0)) throw new Error('that is not a payment');
@@ -316,13 +363,20 @@ export async function refundTransaction(key: string, actor: Actor): Promise<Refu
       throw new Error('card_refunds_unavailable');
     }
     route = 'stripe';
-    // The whole charge, not a per-child slice — see the header. The idempotency key is derived from the
-    // PaymentIntent, so a double press (or a retry after a timeout) cannot refund twice.
-    const refund = await stripe.refunds.create({ payment_intent: pi }, { idempotencyKey: `students-refund:${pi}` });
-    stripeRefundId = refund.id;
-    stripeStatus = refund.status ?? null;
-    if (refund.status === 'failed' || refund.status === 'canceled') {
-      throw new Error(`refund_${refund.status}`);
+    const held = opts.alreadyReturned === 'stripe' ? false : await stillHeld(stripe, pi);
+    if (held === true && opts.alreadyReturned) throw new Error('stripe_still_held');
+    if (held === null && !opts.alreadyReturned) throw new Error('stripe_other_account');
+    if (held) {
+      // The whole charge, not a per-child slice — see the header. The idempotency key is derived from the
+      // PaymentIntent, so a double press (or a retry after a timeout) cannot refund twice.
+      const refund = await stripe.refunds.create({ payment_intent: pi }, { idempotencyKey: `students-refund:${pi}` });
+      stripeRefundId = refund.id;
+      stripeStatus = refund.status ?? null;
+      if (refund.status === 'failed' || refund.status === 'canceled') {
+        throw new Error(`refund_${refund.status}`);
+      }
+    } else {
+      stripeStatus = 'already_returned';
     }
   }
 
@@ -348,4 +402,110 @@ export async function refundTransaction(key: string, actor: Actor): Promise<Refu
   // Ids and counts only — never the names or the bill labels gathered above (§14: no PII in logs).
   log.info('refund recorded', { key, route, reversed, stripeRefundId, stripeStatus });
   return { route, amountCents, reversed, stripeRefundId, stripeStatus, alreadyDone: false, students, labels, familyIds };
+}
+
+/** How far back to look each time. A dispute can take months to be decided. */
+const RETURNS_LOOKBACK_SEC = 180 * 24 * 60 * 60;
+const STRIPE_ACTOR: Actor = { userId: null, role: 'system', name: 'Stripe' };
+
+/** Has the office already been told about this refund or dispute? The audit trail is the memory. */
+const alreadyNoted = (action: string, id: string): boolean =>
+  !!db.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.action, action), eq(auditLog.entityId, id))).get();
+
+/**
+ * Record money given back at STRIPE rather than in this app: a refund made in the dashboard, or a dispute
+ * the bank decided against the masjid. Called by every reconciliation; returns how many were reversed.
+ *
+ * All of it back reverses the payment here, as pressing Refund would, and turns autopay off so the
+ * re-opened bill is not charged the next morning. PART of it back only alerts: see the header on why a
+ * partial refund has no ledger entry, and a charge added by hand is the office's tool for it.
+ *
+ * Starts from the first time it runs. Reversing a year of old refunds on the morning of an update would
+ * re-open bills an office settled another way long ago.
+ */
+export async function recordStripeReturns(stripe: StripeApi): Promise<number> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const from = Number(getSetting(SETTING_KEYS.stripeReturnsFrom));
+  if (!from) {
+    setSetting(SETTING_KEYS.stripeReturnsFrom, String(nowSec));
+    return 0;
+  }
+  const created = { gte: Math.max(from, nowSec - RETURNS_LOOKBACK_SEC) };
+  let reversed = 0;
+
+  for await (const r of stripe.refunds.list({ created, limit: 100, expand: ['data.charge'] })) {
+    if (r.status === 'failed' || r.status === 'canceled') continue;
+    const back = (r.charge as import('stripe').Stripe.Charge | null)?.amount_refunded ?? r.amount;
+    if (await noteReturn({ kind: 'refund', id: r.id, pi: idOf(r.payment_intent), amountCents: r.amount, totalBackCents: back })) reversed++;
+  }
+  for await (const d of stripe.disputes.list({ created, limit: 100 })) {
+    if (d.status === 'won' || d.status === 'warning_closed') continue;
+    const pi = idOf(d.payment_intent);
+    if (d.status === 'lost') {
+      if (await noteReturn({ kind: 'dispute', id: d.id, pi, amountCents: d.amount, totalBackCents: d.amount })) reversed++;
+      continue;
+    }
+    const rows = pi ? liveRows(pi) : [];
+    if (!rows.length || alreadyNoted('payment.dispute_opened', d.id)) continue;
+    audit(STRIPE_ACTOR, 'payment.dispute_opened', { entity: 'payment', entityId: d.id, detail: { paymentIntentId: pi, amountCents: d.amount } });
+    const amount = formatMoney(d.amount, getCurrency());
+    void alertStaff('payment-refunded', {
+      title: 'A family’s bank is questioning a payment',
+      text: `The bank is questioning a payment of ${amount} for ${namesOf(rows).join(', ')}. Answer it in your Stripe dashboard before the deadline shown there. Nothing has changed in the app yet. If the bank takes the money back, the bill will open again here.`,
+      publicText: `A tuition payment of ${amount} is being questioned by the payer’s bank. Answer it in your Stripe dashboard.`,
+    });
+  }
+  return reversed;
+}
+
+/** The rows of a Stripe payment nobody has reversed yet. */
+function liveRows(pi: string) {
+  const rows = rowsOf(pi);
+  if (!rows.length) return [];
+  const done = new Set(db.select({ of: payments.reversalOf }).from(payments).where(inArray(payments.reversalOf, rows.map((r) => r.id))).all().map((r) => r.of));
+  return rows.filter((r) => !done.has(r.id));
+}
+
+function namesOf(rows: { studentId: string }[]): string[] {
+  return db.select({ fullName: students_.fullName }).from(students_).where(inArray(students_.id, [...new Set(rows.map((r) => r.studentId))])).all().map((s) => s.fullName);
+}
+
+/** One refund or lost dispute. True when it was all of the tuition and the payment is now reversed here. */
+async function noteReturn(ret: { kind: 'refund' | 'dispute'; id: string; pi: string | null; amountCents: number; totalBackCents: number }): Promise<boolean> {
+  if (!ret.pi) return false;
+  // Nothing live: not a payment of ours, or refunded from this app already.
+  const rows = liveRows(ret.pi);
+  if (!rows.length) return false;
+  const how = ret.kind === 'refund' ? 'refunded in Stripe' : 'taken back by the bank after a dispute';
+
+  // Against the TUITION, not the card total: a refund that keeps only the processing fee is a whole one.
+  if (ret.totalBackCents < rows.reduce((sum, r) => sum + r.amountCents, 0)) {
+    if (alreadyNoted('payment.partial_return', ret.id)) return false;
+    audit(STRIPE_ACTOR, 'payment.partial_return', { entity: 'payment', entityId: ret.id, detail: { paymentIntentId: ret.pi, amountCents: ret.amountCents } });
+    const amount = formatMoney(ret.amountCents, getCurrency());
+    void alertStaff('payment-refunded', {
+      title: `Part of a payment (${amount}) was ${how}`,
+      text: `${amount} of a payment for ${namesOf(rows).join(', ')} was ${how}. The app cannot record part of a payment coming back, so the bill still shows as paid. If the family owes that ${amount} again, add it as a one-off charge on the student’s billing record.`,
+      publicText: `Part of a tuition payment (${amount}) was ${how}. Open the app to see what to do.`,
+    });
+    return false;
+  }
+
+  let r: RefundResult;
+  try {
+    r = await refundTransaction(ret.pi, STRIPE_ACTOR, { alreadyReturned: 'stripe' });
+  } catch (e) {
+    log.error('money went back at Stripe but the ledger could not be put right — will retry next pass', { id: ret.id, error: (e as Error).message });
+    return false;
+  }
+  const paused = pauseAutopay(r.familyIds, STRIPE_ACTOR);
+  audit(STRIPE_ACTOR, 'payment.refund', { entity: 'payment', entityId: ret.pi, detail: { via: ret.kind, stripeId: ret.id, amountCents: r.amountCents, reversed: r.reversed, autopayPaused: paused.length } });
+  const amount = formatMoney(r.amountCents, getCurrency());
+  void alertStaff('payment-refunded', {
+    title: `A payment of ${amount} was ${how}`,
+    text: `${amount} for ${r.students.join(', ')} was ${how}, so the bill is open again.${paused.length ? ' Autopay was turned off so it is not charged again. The parent can turn it back on.' : ''} If they do not owe it, void the bill.`,
+    publicText: `A tuition payment of ${amount} was ${how}.`,
+  });
+  if (ret.kind === 'refund') for (const familyId of r.familyIds) void sendRefund(familyId, amount);
+  return true;
 }

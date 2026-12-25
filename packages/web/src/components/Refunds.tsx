@@ -33,30 +33,40 @@ export function Refunds() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** Transactions whose household keeps autopay on after the refund. Off is the default: a refund re-opens
+   *  the bill, and autopay would take it again the next morning. */
+  const [keepAutopay, setKeepAutopay] = useState<Record<string, boolean>>({});
 
   const list = trpc.billing.refundable.useQuery({ limit: 25, query: query.trim() || undefined });
   const refund = trpc.billing.refund.useMutation();
 
   const money = (c: number) => formatMoney(c, list.data?.currency ?? 'usd');
 
-  async function run(key: string, route: 'stripe' | 'manual', amount: number) {
+  async function run({ key, route, amountCents: amount, autopayOn }: { key: string; route: 'stripe' | 'manual'; amountCents: number; autopayOn: boolean }) {
     // The confirmation says which of the two things is about to happen and how much — a refund is the one
     // action in this app that sends money OUT, and "are you sure?" alone would not tell an office whether
     // the parent is about to be paid back automatically or waiting at the desk.
     const ask = route === 'stripe' ? t('refund.confirmStripe', { amount: money(amount) }) : t('refund.confirmManual', { amount: money(amount) });
-    if (!window.confirm(ask)) return;
+    const keep = !!keepAutopay[key];
+    const autopay = autopayOn ? `\n\n${keep ? t('refund.confirmAutopayKept') : t('refund.confirmAutopayOff')}` : '';
+    if (!window.confirm(ask + autopay)) return;
     setBusy(key);
     setMsg(null);
     setErr(null);
     try {
-      const r = await refund.mutateAsync({ key });
-      setMsg(
-        r.alreadyDone
-          ? t('refund.already')
+      const r = await refund.mutateAsync({ key, keepAutopay: keep }).catch((e: unknown) => {
+        // Taken by a Stripe account this app is not connected to: only the office knows if it went back.
+        if ((e as { data?: { code?: string } }).data?.code !== 'CONFLICT' || !window.confirm(t('refund.confirmElsewhere', { amount: money(amount) }))) throw e;
+        return refund.mutateAsync({ key, keepAutopay: keep, alreadyReturned: true });
+      });
+      const done = r.alreadyDone
+        ? t('refund.already')
+        : r.stripeStatus === 'already_returned'
+          ? t('refund.doneElsewhere', { amount: money(r.amountCents) })
           : r.route === 'stripe'
             ? t('refund.doneStripe', { amount: money(r.amountCents) })
-            : t('refund.doneManual', { amount: money(r.amountCents) }),
-      );
+            : t('refund.doneManual', { amount: money(r.amountCents) });
+      setMsg(r.autopayPaused ? `${done} ${t('refund.autopayPaused')}` : done);
       // The balances, the year grid and every open household window all move when money is reversed.
       await Promise.all([
         utils.billing.refundable.invalidate(),
@@ -126,6 +136,12 @@ export function Refunds() {
                 {/* Said on every row, not only in the dialog: an office scanning the list should be able to
                     see which of these it can actually undo by itself. */}
                 <span className="refund-route">{r.route === 'stripe' ? t('refund.routeStripe') : t('refund.routeManual')}</span>
+                {r.autopayOn && !r.refunded && (
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer', fontSize: '0.88rem' }}>
+                    <input type="checkbox" checked={!keepAutopay[r.key]} onChange={(e) => setKeepAutopay((k) => ({ ...k, [r.key]: !e.target.checked }))} />
+                    {t('refund.turnOffAutopay')}
+                  </label>
+                )}
               </div>
               {r.refunded ? (
                 <span className="chip is-muted">{t('refund.refunded')}</span>
@@ -136,7 +152,7 @@ export function Refunds() {
                   // A card refund needs Stripe. Off rather than offered-then-refused, and the row says why.
                   disabled={busy !== null || (r.route === 'stripe' && !cardRefundsReady)}
                   title={r.route === 'stripe' && !cardRefundsReady ? t('refund.cardsPaused') : undefined}
-                  onClick={() => void run(r.key, r.route, r.amountCents)}
+                  onClick={() => void run(r)}
                 >
                   {busy === r.key ? t('refund.working') : t('refund.action')}
                 </button>

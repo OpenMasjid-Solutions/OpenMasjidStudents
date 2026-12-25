@@ -25,6 +25,7 @@ import { maskNumber, toE164 } from '../whatsapp/numbers';
 import { parentFamilyIds, assertFamilyAccess } from './familyAccess';
 import { stripeClient, stripeReady, publishableKey } from '../payments/stripe';
 import { feeMetadata, feeQuote, netOfIntent } from '../payments/fees';
+import { holdReconcileBelow, inFlightPayment } from '../payments/inFlight';
 import { describePaymentMethod, feeKindOf, repairPaymentMethods, resequenceMethods } from '../payments/methods';
 import { alertStaff, studentAmounts } from '../alerts';
 import { sendReceipt } from '../mail/notify';
@@ -261,6 +262,9 @@ export const portalRouter = router({
     if (!fam) throw new TRPCError({ code: 'NOT_FOUND', message: 'Family not found.' });
 
     try {
+      if (await inFlightPayment(fam.id)) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'You already have a payment on its way. Bank payments take a few working days, so please don’t pay again. If your bank asked you to verify your account, do that first.' });
+      }
       let customerId = fam.stripeCustomerId;
       if (!customerId) {
         const c = await stripe.customers.create({ name: fam.name, metadata: { students_family_id: fam.id } });
@@ -292,9 +296,22 @@ export const portalRouter = router({
       });
       return { clientSecret: pi.client_secret, publishableKey: publishableKey(), ...quote };
     } catch (e) {
+      if (e instanceof TRPCError) throw e;
       // Never surface a raw Stripe/DB message to the parent (§15/§18) — log ids only, return one warm line.
       payLog.error('createPayment failed', { familyId: fam.id, error: (e as Error).message });
       throw new TRPCError({ code: 'BAD_GATEWAY', message: 'We couldn’t start your payment just now. Please try again in a moment.' });
+    }
+  }),
+
+  /** A payment this family already has on its way, so Pay now can say so instead of offering a second one.
+   *  Stripe being unreachable answers null: the page still opens, and `createPayment` asks again. */
+  paymentInProgress: parentProcedure.input(z.object({ familyId: z.string().min(1).max(64) })).query(async ({ ctx, input }) => {
+    assertFamilyAccess(ctx, input.familyId);
+    try {
+      return await inFlightPayment(input.familyId);
+    } catch (e) {
+      payLog.warn('could not check for a payment on its way', { familyId: input.familyId, error: (e as Error).message });
+      return null;
     }
   }),
 
@@ -329,6 +346,8 @@ export const portalRouter = router({
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Payment not found.' });
     }
     const succeeded = pi.status === 'succeeded';
+    // Not settled yet: make sure the daily check still looks at it when it does (payments/inFlight.ts).
+    if (!succeeded) holdReconcileBelow(pi.created);
     // Already recorded (a double-submit, or reconciliation got there first)? Then do nothing at all —
     // asking BEFORE deriving a split is what makes this idempotent, since `splitAcrossFamily` reads
     // the invoices the first attempt already paid down and would otherwise derive a second, different

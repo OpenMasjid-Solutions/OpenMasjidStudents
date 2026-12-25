@@ -15,13 +15,15 @@ export interface Picking {
   picked: Record<string, boolean>;
   /** The household whose ticked lines were just paid. */
   paidFamilyId: string | null;
+  /** …by a bank payment that has not arrived yet, so it must not read as received. */
+  processing?: boolean;
 }
 export const NOTHING_PICKED: Picking = { picked: {}, paidFamilyId: null };
 /** Ticking again starts a new payment, so the last thank-you goes. */
 export const tickLine = (s: Picking, itemId: string, on: boolean): Picking => ({ picked: { ...s.picked, [itemId]: on }, paidFamilyId: null });
-export const pickedPaid = (familyId: string): Picking => ({ picked: {}, paidFamilyId: familyId });
+export const pickedPaid = (familyId: string, processing = false): Picking => ({ picked: {}, paidFamilyId: familyId, processing });
 
-export function PickedBills({ count, justPaid, onClear, children }: { count: number; justPaid: boolean; onClear: () => void; children: ReactNode }) {
+export function PickedBills({ count, justPaid, processing, onClear, children }: { count: number; justPaid: boolean; processing?: boolean; onClear: () => void; children: ReactNode }) {
   const { t } = useTranslation();
   if (count > 0) {
     return (
@@ -32,5 +34,6 @@ export function PickedBills({ count, justPaid, onClear, children }: { count: num
       </div>
     );
   }
-  return justPaid ? <div className="notice notice--ok" role="status">{t('family.paidOptimistic')}</div> : null;
+  if (!justPaid) return null;
+  return processing ? <div className="notice" role="status">{t('family.payProcessing')}</div> : <div className="notice notice--ok" role="status">{t('family.paidOptimistic')}</div>;
 }

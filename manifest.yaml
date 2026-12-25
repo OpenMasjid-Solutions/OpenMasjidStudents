@@ -62,8 +62,8 @@ whatsapp: true
 # `notifications` so a busy invoice day can't flood the alert channel.
 alerts:
   - id: autopay-disabled
-    label: Autopay switched off after repeated failures
-    description: A family's card failed three times, so autopay was turned off. They will not be charged again until someone follows up.
+    label: Autopay switched off, or could not run
+    description: A family's card failed three times, so autopay was turned off. Or autopay could not finish today because of a connection or setup problem. Open the app to follow up.
   - id: lookup-lockout
     label: Tuition Student ID lookup locked
     description: One student's ID was locked after repeated failed attempts at the kiosk, the donation site, or parent sign-up — possibly someone guessing IDs.
@@ -84,7 +84,7 @@ alerts:
     description: One or more households have a tuition bill whose due date has passed. Open the app to see who, and how much.
   - id: payment-refunded
     label: A payment was refunded
-    description: Somebody in the office gave a tuition payment back. Money leaving is worth knowing about even when it is entirely correct.
+    description: A tuition payment was given back, in the app or in Stripe, or a family's bank is questioning one. Money leaving is worth knowing about even when it is entirely correct.
   # Declared in the same release as the code that raises it (0.52.0, §4a Phase 2). The public inquiry
   # form is the only unauthenticated write surface in this app, so somebody has to be told it was used
   # — an admissions screen nobody opens is the same as no form at all. The platform alert channel is a

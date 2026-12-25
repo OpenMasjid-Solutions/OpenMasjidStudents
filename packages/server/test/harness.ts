@@ -92,3 +92,13 @@ export function makeCtx(o: CtxOpts = {}) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- cast the stand-in to the real Context in tests
   return { ctx: ctx as any, cookies };
 }
+
+/** What a Stripe `.list()` answers: one page to read, or every item to loop over. */
+export const stripeList = <T>(data: T[]) => ({ data, has_more: false, async *[Symbol.asyncIterator]() { yield* data; } });
+
+/** The Stripe reads payment code makes in passing, all answering "nothing there". Spread, then override. */
+export const quietStripe = {
+  paymentIntents: { list: () => stripeList([]), search: async () => ({ data: [], has_more: false, next_page: null }) },
+  refunds: { list: () => stripeList([]) },
+  disputes: { list: () => stripeList([]) },
+};

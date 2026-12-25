@@ -11,6 +11,7 @@ import { formatUsPhone, telHref } from '../../lib/phone';
 import { formatMoney } from '../../lib/money';
 import { numberBoxChange } from '../../lib/numberBox';
 import { trpc, type RouterOutputs } from '../../lib/trpc';
+import { useSaveStripeAccount } from '../../lib/stripeAccount';
 import { WhatsAppSettings } from '../../components/WhatsAppSettings';
 import { StudentFieldsSettings } from '../../components/StudentFieldsSettings';
 import { AdmissionsSettings } from '../../components/AdmissionsSettings';
@@ -333,14 +334,15 @@ export function Settings() {
 
   // Payments — pick which OpenMasjidOS Stripe account tuition charges go through (§10).
   const stripeAccounts = trpc.settings.stripeAccountsGet.useQuery();
-  const saveStripeAccount = trpc.settings.stripeAccountSet.useMutation();
+  const saveStripeAccount = useSaveStripeAccount();
   const [acctId, setAcctId] = useState<string | null>(null);
   const [acctMsg, setAcctMsg] = useState<string | null>(null);
   const chosenAcct = acctId ?? stripeAccounts.data?.chosenId ?? '';
   async function saveTuitionAccount() {
     setAcctMsg(null);
     try {
-      const r = await saveStripeAccount.mutateAsync({ accountId: chosenAcct });
+      const r = await saveStripeAccount.save(chosenAcct);
+      if (!r) return;
       setAcctMsg(r.ready ? t('settings.paymentsReady') : t('settings.paymentsNotReady'));
       setAcctId(null);
       await utils.settings.stripeAccountsGet.invalidate();

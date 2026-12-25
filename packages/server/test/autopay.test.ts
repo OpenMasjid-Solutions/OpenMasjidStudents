@@ -5,11 +5,11 @@
  * the per-family-per-day run idempotency, and the retry ladder (+2 / +5 days, then auto-disable).
  * The off-session PI creation itself needs live Stripe; the scheduling + ladder logic is pure DB.
  */
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
-import { freshApp, makeCtx } from './harness';
-import { autopayEnrollments, autopayRuns, paymentMethods, paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, students, families } from '../src/db/schema';
+import { freshApp, makeCtx, quietStripe, stripeList } from './harness';
+import { autopayEnrollments, autopayRuns, paymentMethods, paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, students, families, settings } from '../src/db/schema';
 import type { Role } from '../src/db/schema';
 
 let app: Awaited<ReturnType<typeof freshApp>>;
@@ -181,8 +181,17 @@ describe('ladder reset on any balance-clearing payment', () => {
 describe('chargeFamily (off-session, mocked Stripe)', () => {
   const createCalls: { args: unknown; opts: unknown }[] = [];
   let createImpl: (args: unknown) => unknown = () => ({ id: 'pi_default', status: 'succeeded', latest_charge: 'ch_default' });
+  /** What Stripe says the family already has going, and a switch for "Stripe did not answer". */
+  let existing: Record<string, unknown>[] = [];
+  let listFails = false;
   const fakeStripe = {
+    ...quietStripe,
     paymentIntents: {
+      ...quietStripe.paymentIntents,
+      list: () => {
+        if (listFails) throw new Error('network');
+        return stripeList(existing);
+      },
       create: async (args: unknown, opts: unknown) => {
         createCalls.push({ args, opts });
         return createImpl(args);
@@ -195,6 +204,8 @@ describe('chargeFamily (off-session, mocked Stripe)', () => {
   beforeAll(() => stripeMod._setStripeForTest({}, fakeStripe as unknown as Stripe));
   beforeEach(() => {
     createCalls.length = 0;
+    existing = [];
+    listFails = false;
     createImpl = () => ({ id: 'pi_default', status: 'succeeded', latest_charge: 'ch_default' });
   });
 
@@ -235,5 +246,136 @@ describe('chargeFamily (off-session, mocked Stripe)', () => {
     await ap.chargeFamily(familyId, 5000, '2026-07-01');
     expect(runOf(familyId)).toMatchObject({ status: 'failed', stripePaymentIntentId: 'pi_declined' });
     expect(enrOf(familyId)).toMatchObject({ failureCount: 1, nextAttemptAt: '2026-07-03' });
+  });
+
+  const nowSec = () => Math.floor(Date.now() / 1000);
+  const tuition = (o: Record<string, unknown>) => ({ id: 'pi_bank', created: nowSec() - 3 * 86400, amount: 5000, metadata: { purpose: 'students-billing' }, ...o });
+
+  it.each([
+    ['a bank payment still settling', { status: 'processing' }],
+    ['a bank account waiting to be verified', { status: 'requires_action', next_action: { type: 'verify_with_microdeposits' } }],
+    ['a payment that went through minutes ago and is not recorded yet', { status: 'succeeded', created: Math.floor(Date.now() / 1000) - 300 }],
+  ])('does not charge a family with %s', async (_what, o) => {
+    const { familyId } = await familyDue();
+    existing = [tuition(o)];
+    await ap.runAutopay('2026-07-01');
+    expect(createCalls).toHaveLength(0);
+    expect(app.dbmod.db.select().from(autopayRuns).all()).toHaveLength(0); // nor uses up a try
+    // It arrives and is recorded: nothing is due. It bounces: autopay carries on.
+    existing = [tuition({ status: 'canceled' })];
+    await ap.runAutopay('2026-07-02');
+    expect(createCalls).toHaveLength(1);
+    void familyId;
+  });
+
+  it('is not held up by a card form somebody walked away from', async () => {
+    await familyDue();
+    existing = [tuition({ status: 'requires_action', next_action: { type: 'use_stripe_sdk' } }), tuition({ status: 'requires_payment_method' })];
+    await ap.runAutopay('2026-07-01');
+    expect(createCalls).toHaveLength(1);
+  });
+
+  describe('telling the office when it is not the card', () => {
+    const watch = async () => {
+      const alerts = await import('../src/alerts');
+      const sent: { event: string; text: string; publicText: string }[] = [];
+      const spy = vi.spyOn(alerts, 'alertStaff').mockImplementation(async (event, msg) => {
+        sent.push({ event, ...msg } as (typeof sent)[number]);
+      });
+      return { problems: () => sent.filter((s) => s.event === 'autopay-disabled'), done: () => spy.mockRestore() };
+    };
+
+    it.each([
+      ['Stripe does not answer the charge', () => { createImpl = () => { throw { type: 'StripeConnectionError' }; }; }],
+      ['Stripe rejects our keys', () => { createImpl = () => { throw { type: 'StripeAuthenticationError' }; }; }],
+      ['Stripe cannot be asked about payments on their way', () => { listFails = true; }],
+      ['the family has no Stripe customer', () => { app.dbmod.db.update(families).set({ stripeCustomerId: null }).run(); }],
+    ])('sends one alert, naming the child, when %s', async (_what, breakIt) => {
+      const { familyId } = await familyDue();
+      breakIt();
+      const w = await watch();
+      try {
+        await ap.runAutopay('2026-07-01');
+        expect(w.problems()).toHaveLength(1);
+        expect(w.problems()[0].text).toContain('Yusuf Ismail');
+        expect(w.problems()[0].publicText).not.toContain('Ismail');
+        expect(enrOf(familyId)).toMatchObject({ enabled: true, failureCount: 0 }); // not the family's fault
+      } finally {
+        w.done();
+      }
+    });
+
+    it('sends ONE alert however many families an outage hits, and none for an ordinary decline', async () => {
+      await familyDue();
+      const { db } = app.dbmod;
+      const ts = new Date();
+      const second = await caller('admin').people.familyCreate({ name: 'Farooqi' });
+      const plan = db.select().from(feePlans).get()!;
+      await caller('admin').people.studentCreate({ familyId: second.id, fullName: 'Bilal Farooqi', feePlanId: plan.id });
+      await caller('admin').billing.generateFamily({ familyId: second.id, periodKey: '2026-06', label: 'Tuition', dueDate: '2026-06-01' });
+      db.update(families).set({ stripeCustomerId: 'cus_2' }).where(eq(families.id, second.id)).run();
+      db.insert(paymentMethods).values({ id: 'pm_2', familyId: second.id, brand: 'visa', last4: '1111', expMonth: 12, expYear: 2030, isDefault: true, createdAt: ts }).run();
+      db.insert(autopayEnrollments).values({ familyId: second.id, enabled: true, defaultPmId: 'pm_2', consentAt: ts, failureCount: 0, nextAttemptAt: null, createdAt: ts, updatedAt: ts }).run();
+      const w = await watch();
+      try {
+        listFails = true;
+        await ap.runAutopay('2026-07-01');
+        expect(w.problems()).toHaveLength(1);
+        expect(w.problems()[0].text).toMatch(/Yusuf Ismail.*Bilal Farooqi|Bilal Farooqi.*Yusuf Ismail/);
+
+        listFails = false;
+        createImpl = () => { throw { type: 'StripeCardError', code: 'card_declined' }; };
+        await ap.runAutopay('2026-07-02');
+        expect(w.problems()).toHaveLength(1); // the decline has its own alert
+      } finally {
+        w.done();
+      }
+    });
+  });
+
+  describe('the 06:00 job catches up with Stripe first', () => {
+    /** The parent paid in the portal and closed the tab: only reconciliation knows. */
+    const paidYesterday = (familyId: string) => ({ id: 'pi_tab_closed', status: 'succeeded', created: nowSec() - 86400, amount: 5000, amount_received: 5000, latest_charge: 'ch_t', metadata: { purpose: 'students-billing', omos_app: 'students-portal', students_channel: 'portal', students_family_id: familyId } });
+    let search: (q: string) => unknown[] = () => [];
+    beforeAll(() =>
+      stripeMod._setStripeForTest({}, {
+        ...fakeStripe,
+        paymentIntents: { ...fakeStripe.paymentIntents, search: async ({ query }: { query: string }) => ({ data: search(query), has_more: false, next_page: null }) },
+      } as unknown as Stripe),
+    );
+    beforeEach(() => {
+      app.dbmod.db.delete(settings).run();
+      search = () => [];
+    });
+    const job = async () => (await import('../src/payments/scheduler')).reconcileThenAutopay('2026-07-01');
+
+    it('does not charge a family whose payment was never confirmed back to us', async () => {
+      const { familyId } = await familyDue();
+      search = (q) => (q.includes('status:"succeeded"') ? [paidYesterday(familyId)] : []);
+      await job();
+      expect(createCalls).toHaveLength(0);
+      expect(ledger.familyBalance(familyId).owedCents).toBe(0);
+    });
+
+    it('charges nobody and says so when Stripe could not be read', async () => {
+      await familyDue();
+      search = (q) => { if (q.includes('status:"succeeded"')) throw new Error('network'); return []; };
+      const alerts = await import('../src/alerts');
+      const spy = vi.spyOn(alerts, 'alertStaff').mockResolvedValue(undefined);
+      try {
+        await job();
+        expect(createCalls).toHaveLength(0);
+        expect(spy.mock.calls.map((c) => c[0])).toEqual(['autopay-disabled']);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('still charges everybody else as usual', async () => {
+      const { familyId } = await familyDue();
+      await job();
+      expect(createCalls).toHaveLength(1);
+      expect(ledger.familyBalance(familyId).owedCents).toBe(0);
+    });
   });
 });

@@ -720,7 +720,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                         server refuses it either way; this stops the office being offered it. */}
                     <td className="actions">{p.amountCents > 0 && !p.reversalOf && (p.byCard
                       ? <span className="hint">{t('billing.reverseCard')}</span>
-                      : <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { if (!window.confirm(t('billing.confirmReverse'))) return; await reverse.mutateAsync({ paymentId: p.id }); await refresh(); }}>{t('billing.reverse')}</button>)}</td>
+                      : <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { if (!window.confirm(t('billing.confirmReverse') + (billing.data?.autopay?.enabled ? `\n\n${t('billing.confirmReverseAutopay')}` : ''))) return; await reverse.mutateAsync({ paymentId: p.id }); await refresh(); }}>{t('billing.reverse')}</button>)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -5,8 +5,8 @@
  *  vault) that tuition charges go through. A few reads are admin OR finance where finance needs them. */
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { asc, eq, isNotNull } from 'drizzle-orm';
-import { router, adminProcedure, adminOrFinanceProcedure, auditActor } from './trpc';
+import { asc, countDistinct, eq, isNotNull } from 'drizzle-orm';
+import { router, adminProcedure, adminOrFinanceProcedure, auditActor, recordingActor } from './trpc';
 import { db } from '../db';
 import { families, guardians, guardianFamilies, paymentMethods, autopayEnrollments, alertRecipients, students } from '../db/schema';
 import { rid } from '../db/ids';
@@ -24,8 +24,19 @@ import { portalBase } from '../auth/invites';
 import { cachedPublicUrl } from '../fabric/platform';
 import { fabricConfigured, config } from '../config';
 import { stripeReady, stripeAccountId, loadStripeKeys } from '../payments/stripe';
+import { abandonRun, pendingRuns } from '../payments/autopay';
+import { reconcile } from '../payments/reconcile';
 import { FEE_EXAMPLE_CENTS, feeQuote } from '../payments/fees';
 import { fetchStripeAccounts } from '../fabric/platform';
+
+/** What moving to another Stripe account would cost: households with a saved card or bank account, and with
+ *  autopay on. Both live on the OLD account and cannot be carried over. */
+function savedPaymentDetails(): { cards: number; autopay: number } {
+  return {
+    cards: db.select({ n: countDistinct(paymentMethods.familyId) }).from(paymentMethods).get()?.n ?? 0,
+    autopay: db.select({ n: countDistinct(autopayEnrollments.familyId) }).from(autopayEnrollments).where(eq(autopayEnrollments.enabled, true)).get()?.n ?? 0,
+  };
+}
 
 export const settingsRouter = router({
   get: adminProcedure.query(() => ({
@@ -548,25 +559,44 @@ export const settingsRouter = router({
   // applies immediately (no restart). Card keys stay in server memory (payments/stripe.ts).
   stripeAccountsGet: adminProcedure.query(async () => {
     const accounts = await fetchStripeAccounts();
-    return { accounts, chosenId: getChosenStripeAccount(), ready: stripeReady(), activeId: stripeAccountId() };
+    return { accounts, chosenId: getChosenStripeAccount(), ready: stripeReady(), activeId: stripeAccountId(), saved: savedPaymentDetails() };
   }),
-  stripeAccountSet: adminProcedure.input(z.object({ accountId: z.string().trim().max(120) })).mutation(async ({ ctx, input }) => {
+  stripeAccountSet: adminProcedure.input(z.object({ accountId: z.string().trim().max(120), confirmed: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
     const prevActive = stripeAccountId(); // the account currently loaded (null if none)
+    const prevChoice = getChosenStripeAccount();
+    const from = prevChoice || config.stripeAccount;
+    const switching = from !== (input.accountId || config.stripeAccount);
+    const saved = savedPaymentDetails();
+    const atRisk = switching && saved.cards + saved.autopay > 0;
+    // CONFLICT is what makes both screens ask first; refusing HERE means a stale page cannot skip it.
+    if (atRisk && !input.confirmed) {
+      throw new TRPCError({ code: 'CONFLICT', message: 'Families have cards saved on the Stripe account you use now. Confirm that you want to switch.' });
+    }
+    // Last chance to record payments taken by the old account: after the switch we cannot see it.
+    if (switching && stripeReady()) await reconcile(recordingActor(ctx));
     setChosenStripeAccount(input.accountId);
     const ok = await loadStripeKeys(); // apply the choice now — reload keys for the new account
+    if (!ok && atRisk) {
+      // Half a switch would stop payments and leave cards behind that the new account cannot charge.
+      setChosenStripeAccount(prevChoice);
+      await loadStripeKeys();
+      throw new TRPCError({ code: 'BAD_GATEWAY', message: 'We couldn’t connect to that Stripe account, so nothing was changed. Check it in OpenMasjidOS and try again.' });
+    }
     // A successful switch to a DIFFERENT account invalidates every family's saved Stripe state: their
     // Customer + saved cards live on the OLD account and can't be charged on the new one. Clear them so
     // pay-now mints a fresh Customer and parents re-add cards; autopay is turned off. The ledger and
     // payment history are account-agnostic and untouched.
     let reset = false;
-    if (ok && prevActive && prevActive !== stripeAccountId()) {
+    if (ok && (prevActive ? prevActive !== stripeAccountId() : !!from && switching)) {
       const ts = new Date();
+      // A charge still waiting for an answer from the old account will never get one, and would block the family.
+      for (const run of pendingRuns()) abandonRun(run.id);
       db.update(autopayEnrollments).set({ enabled: false, defaultPmId: null, updatedAt: ts }).run(); // null the FK before deleting PMs
       db.delete(paymentMethods).run();
       db.update(families).set({ stripeCustomerId: null, updatedAt: ts }).where(isNotNull(families.stripeCustomerId)).run();
       reset = true;
     }
-    audit(auditActor(ctx), 'settings.stripe.account', { entity: 'settings', detail: { accountId: input.accountId, reset } });
+    audit(auditActor(ctx), 'settings.stripe.account', { entity: 'settings', detail: { accountId: input.accountId, reset, ...(reset ? saved : {}) } });
     return { ok, ready: stripeReady(), reset };
   }),
 });

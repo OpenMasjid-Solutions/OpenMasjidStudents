@@ -22,11 +22,13 @@ import { getCurrency } from '../settings';
 import { rid } from '../db/ids';
 import { makeLog } from '../logger';
 import { alertStaff, childrenOf, studentAmounts } from '../alerts';
+import { audit, type AuditActor } from '../audit';
 import { sendReceipt, sendAutopayFailure, sendAutopayUpcoming, sendCardExpiring } from '../mail/notify';
 import { formatDate } from '../settings/dates';
 import { stripeClient } from './stripe';
 import { feeKindOf, methodLabel, orderedMethods } from './methods';
 import { feeMetadata, feeQuote } from './fees';
+import { inFlightPayment } from './inFlight';
 
 const log = makeLog('autopay');
 
@@ -150,13 +152,15 @@ export function createAutopayRun(familyId: string, amountCents: number, today: s
 
 /** Charge one family off-session for `amountCents`. Creates the run (idempotent) + an off-session PI;
  *  the outcome is returned synchronously by the off-session confirm — there is no webhook (§13.4).
- *  No-op when Stripe isn't configured. */
-export async function chargeFamily(familyId: string, amountCents: number, today: string): Promise<void> {
+ *
+ *  Returns `problem` when the charge could not be made or its outcome is unknown, for a reason that is
+ *  NOT the family's card: nothing else would tell the office. A decline is not one — it has its own alert. */
+export async function chargeFamily(familyId: string, amountCents: number, today: string): Promise<'ok' | 'problem'> {
   const stripe = stripeClient();
-  if (!stripe) return;
+  if (!stripe) return 'problem';
   const enr = db.select({ defaultPmId: autopayEnrollments.defaultPmId, failureCount: autopayEnrollments.failureCount }).from(autopayEnrollments).where(eq(autopayEnrollments.familyId, familyId)).get();
   const fam = db.select({ stripeCustomerId: families.stripeCustomerId }).from(families).where(eq(families.id, familyId)).get();
-  if (!enr?.defaultPmId || !fam?.stripeCustomerId) return;
+  if (!enr?.defaultPmId || !fam?.stripeCustomerId) return 'problem';
 
   /**
    * WHICH METHOD, on this attempt (0.48.0).
@@ -177,13 +181,20 @@ export async function chargeFamily(familyId: string, amountCents: number, today:
   // when a charge fired but neither succeeded nor definitively failed (async processing, or an
   // indeterminate network error) — re-charging across days would double-bill (reconciliation, or
   // reconciliation §11.4, resolves the pending run). Same-day is already covered by createAutopayRun.
-  const pending = db.select({ id: autopayRuns.id }).from(autopayRuns).where(and(eq(autopayRuns.familyId, familyId), eq(autopayRuns.status, 'pending'))).get();
-  if (pending) {
-    log.info('autopay skipped — a prior charge is still unresolved', { familyId });
-    return;
+  //
+  // Nor while the PARENT has a payment on its way: a bank transfer takes days, and the bill reads as owed
+  // for all of them (payments/inFlight.ts).
+  try {
+    if (await inFlightPayment(familyId)) {
+      log.info('autopay skipped — a payment is already on its way', { familyId });
+      return 'ok';
+    }
+  } catch (e) {
+    log.warn('autopay skipped — could not check for a payment on its way', { familyId, error: (e as Error).message });
+    return 'problem';
   }
   const runId = createAutopayRun(familyId, amountCents, today, (enr.failureCount ?? 0) + 1);
-  if (!runId) return; // already attempted today
+  if (!runId) return 'ok'; // already attempted today
   /**
    * THE PROCESSING FEE, QUOTED FOR THE METHOD THIS ATTEMPT WILL ACTUALLY USE (0.51.0).
    *
@@ -262,20 +273,65 @@ export async function chargeFamily(familyId: string, amountCents: number, today:
       // A definite decline (card_declined, insufficient_funds, authentication_required) → advance the ladder.
       log.warn('autopay charge declined', { familyId, code: err.code });
       markRunFailed(runId, today);
+      return 'ok';
     } else {
       // Indeterminate (network / timeout / API error) — the charge MAY have gone through. Leave the run
       // pending (do NOT advance the ladder — a phantom failure could auto-disable early); the daily
       // reconciliation (§11.4) settles it, and the pending-run guard above blocks a re-charge meanwhile.
       log.warn('autopay charge indeterminate — left pending for reconciliation', { familyId, type: err.type });
+      return 'problem';
     }
   }
+  return 'ok';
 }
 
-/** The daily entry point (called by the scheduler; tests call it directly with a fixed date). */
-export async function runAutopay(today: string): Promise<{ attempted: number }> {
+/**
+ * The daily entry point (called by the scheduler; tests call it directly with a fixed date).
+ *
+ * `unrecorded` are families whose payment reached Stripe and could not be written down: their bill only
+ * LOOKS unpaid, so they are not charged. They and every other problem go out as ONE alert — a Stripe
+ * outage on the first of the month hits every family at once, and must not be a hundred emails.
+ */
+export async function runAutopay(today: string, unrecorded: string[] = []): Promise<{ attempted: number }> {
   const due = autopayDue(today);
-  for (const d of due) await chargeFamily(d.familyId, d.amountCents, today);
+  const problems: string[] = [];
+  for (const d of due) {
+    let outcome: 'ok' | 'problem' = 'problem';
+    if (!unrecorded.includes(d.familyId)) {
+      try {
+        outcome = await chargeFamily(d.familyId, d.amountCents, today);
+      } catch (e) {
+        // One family's fault must not stop the rest being charged.
+        log.error('autopay failed for one family', { familyId: d.familyId, error: (e as Error).message });
+      }
+    }
+    if (outcome === 'problem') problems.push(d.familyId);
+  }
+  if (problems.length) alertAutopayProblem(problems);
   return { attempted: due.length };
+}
+
+/** Autopay could not do its job, for a reason that is not anybody's card. */
+export function alertAutopayProblem(familyIds: string[]): void {
+  const why = 'The app could not charge them or could not confirm the charge. This was a connection or setup problem, not a declined card, and the families have not been told.';
+  void alertStaff('autopay-disabled', {
+    title: 'Autopay could not finish today',
+    text: `Autopay did not finish for ${familyIds.map(childrenOf).join('; ')}. ${why} It tries again tomorrow. If you see this again, check the Stripe connection in Settings.`,
+    publicText: `Autopay could not finish for ${familyIds.length} famil${familyIds.length === 1 ? 'y' : 'ies'} today. Open the app to check the Stripe connection.`,
+  });
+}
+
+/** Turn autopay off for households whose bill has just re-opened because their money was given back —
+ *  otherwise the next morning's run takes it again. Returns the ones that were on. */
+export function pauseAutopay(familyIds: string[], actor: AuditActor): string[] {
+  const on = familyIds.length
+    ? db.select({ familyId: autopayEnrollments.familyId }).from(autopayEnrollments).where(and(inArray(autopayEnrollments.familyId, familyIds), eq(autopayEnrollments.enabled, true))).all().map((e) => e.familyId)
+    : [];
+  for (const familyId of on) {
+    db.update(autopayEnrollments).set({ enabled: false, nextAttemptAt: null, updatedAt: new Date() }).where(eq(autopayEnrollments.familyId, familyId)).run();
+    audit(actor, 'autopay.pause', { entity: 'family', entityId: familyId, detail: { reason: 'payment_returned' } });
+  }
+  return on;
 }
 
 /** How the method that will be charged is named to a parent. Thin wrapper over the ONE namer

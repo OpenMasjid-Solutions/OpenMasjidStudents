@@ -7,7 +7,7 @@ import { NOTHING_PICKED, PickedBills, pickedPaid, tickLine, type Picking } from 
 
 const show = (s: Picking, familyId = 'fam_1') =>
   renderToStaticMarkup(
-    <PickedBills count={Object.values(s.picked).filter(Boolean).length} justPaid={s.paidFamilyId === familyId} onClear={() => {}}>
+    <PickedBills count={Object.values(s.picked).filter(Boolean).length} justPaid={s.paidFamilyId === familyId} processing={s.processing} onClear={() => {}}>
       <b>the card form</b>
     </PickedBills>,
   );
@@ -24,6 +24,12 @@ describe('paying for ticked bills', () => {
     expect(show(after)).not.toContain('the card form');
     // Only the household that paid, for a parent linked to two.
     expect(show(after, 'fam_2')).toBe('');
+  });
+
+  it('says a bank payment is on its way, not received', () => {
+    const after = show(pickedPaid('fam_1', true));
+    expect(after).toContain(renderToStaticMarkup(<>{i18n.t('family.payProcessing')}</>));
+    expect(after).not.toContain(thanks);
   });
 
   it('drops the thank-you when another line is ticked, and says nothing before any payment', () => {

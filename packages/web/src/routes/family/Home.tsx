@@ -81,7 +81,10 @@ export function FamilyHome({ onManageAutopay }: { onManageAutopay: () => void })
       i.items.filter((it) => picked[it.id] && it.balanceCents > 0).map((it) => ({ itemId: it.id, label: `${kidName(fam, i.studentId)} · ${it.label}`, amountCents: it.balanceCents })),
     );
 
-  const onPaid = () => void utils.portal.myFamily.invalidate();
+  const onPaid = () => {
+    void utils.portal.myFamily.invalidate();
+    void utils.portal.paymentInProgress.invalidate();
+  };
 
   return (
     <motion.div variants={staggerContainer} initial="initial" animate="animate" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -190,14 +193,14 @@ export function FamilyHome({ onManageAutopay }: { onManageAutopay: () => void })
               )}
               {/* Ticked something? Pay exactly that, instead of the whole balance. */}
               {payConfigQ.data?.ready && (
-                <PickedBills count={chosenFor(fam).length} justPaid={picking.paidFamilyId === fam.id} onClear={() => setPicking(NOTHING_PICKED)}>
+                <PickedBills count={chosenFor(fam).length} justPaid={picking.paidFamilyId === fam.id} processing={picking.processing} onClear={() => setPicking(NOTHING_PICKED)}>
                   <PayNow
                     familyId={fam.id}
                     owedCents={fam.balance.owedCents}
                     currency={data.currency}
                     chosen={chosenFor(fam)}
-                    onPaid={() => {
-                      setPicking(pickedPaid(fam.id));
+                    onPaid={(processing) => {
+                      setPicking(pickedPaid(fam.id, processing));
                       onPaid();
                     }}
                   />

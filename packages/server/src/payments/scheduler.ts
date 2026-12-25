@@ -9,7 +9,7 @@
 import { Cron } from 'croner';
 import { fabricConfigured } from '../config';
 import { makeLog } from '../logger';
-import { runAutopay, runAutopayNotice, runCardExpiryNotice } from './autopay';
+import { alertAutopayProblem, autopayDue, runAutopay, runAutopayNotice, runCardExpiryNotice } from './autopay';
 import { reconcile } from './reconcile';
 import { refreshSiteInfo } from '../fabric/platform';
 import { writeSnapshot } from '../db/snapshot';
@@ -25,6 +25,22 @@ let started = false;
 /** ISO date (UTC) for "today". */
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * RECONCILE, THEN CHARGE. A parent who paid and closed the tab is recorded only by reconciliation, so
+ * charging first would take the same bill twice. If Stripe could not be fully read, nobody is charged
+ * today: a day late is fixable and a double charge is not. The office is told only if somebody was due.
+ */
+export async function reconcileThenAutopay(today: string): Promise<{ attempted: number }> {
+  const r = await reconcile({ userId: null, role: 'system', name: 'reconciliation' });
+  if (!r.ok || !r.complete) {
+    const due = autopayDue(today).map((d) => d.familyId);
+    log.error('autopay skipped — reconciliation did not finish', { due: due.length });
+    if (due.length) alertAutopayProblem(due);
+    return { attempted: 0 };
+  }
+  return runAutopay(today, r.unrecordedFamilyIds);
 }
 
 export function startSchedulers(): void {
@@ -99,10 +115,10 @@ export function startSchedulers(): void {
     }
   });
   started = true;
-  // Daily at 06:00 — charge every autopay-ON family whatever is due, then let the webhooks settle.
+  // Daily at 06:00 — catch up with Stripe, then charge every autopay-ON family whatever is still due.
   new Cron('0 6 * * *', async () => {
     try {
-      const r = await runAutopay(todayIso());
+      const r = await reconcileThenAutopay(todayIso());
       log.info('autopay run complete', { attempted: r.attempted });
     } catch (e) {
       log.error('autopay run failed', { error: (e as Error).message });
@@ -123,8 +139,8 @@ export function startSchedulers(): void {
       log.error('autopay notices failed', { error: (e as Error).message });
     }
   });
-  // Daily at 07:00 — reconcile against Stripe: record any succeeded tuition PI a broker call or a
-  // webhook missed (incl. this morning's autopay charges), so money is never lost, only delayed (§11.4).
+  // Daily at 07:00 — reconcile AGAIN, an hour after autopay: it settles any of this morning's charges whose
+  // outcome was unclear, so nobody who has paid is chased at 08:00 (§11.4).
   new Cron('0 7 * * *', async () => {
     try {
       const r = await reconcile({ userId: null, role: 'system', name: 'reconciliation' });

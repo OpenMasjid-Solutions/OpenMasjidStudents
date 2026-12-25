@@ -31,6 +31,7 @@ import { isIsoDay } from '../settings/dates';
 import { reconcile, reconcileStatus } from '../payments/reconcile';
 import { paidForByPayment } from '../billing/paidFor';
 import { refundTransaction, refundableTransactions, isStripePayment } from '../payments/refunds';
+import { pauseAutopay } from '../payments/autopay';
 import { stripeReady } from '../payments/stripe';
 import {
   getCurrency,
@@ -1415,11 +1416,23 @@ export const billingRouter = router({
    *
    * Admin OR finance, like every other money action: refunding is part of running billing, and it is
    * audited and alerted rather than gated to admin. Finance already records and reverses payments.
+   *
+   * AUTOPAY GOES OFF WITH IT unless the office says otherwise: the refund re-opens the bill, and the next
+   * morning's run would take the same money straight back.
    */
-  refund: adminOrFinanceProcedure.input(z.object({ key: z.string().trim().min(1).max(255) })).mutation(async ({ ctx, input }) => {
+  refund: adminOrFinanceProcedure
+    .input(
+      z.object({
+        key: z.string().trim().min(1).max(255),
+        keepAutopay: z.boolean().optional(),
+        /** The office says a payment on another Stripe account was already given back there. */
+        alreadyReturned: z.boolean().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
     let r: Awaited<ReturnType<typeof refundTransaction>>;
     try {
-      r = await refundTransaction(input.key, recordingActor(ctx));
+      r = await refundTransaction(input.key, recordingActor(ctx), input.alreadyReturned ? { alreadyReturned: 'office' } : {});
     } catch (e) {
       const msg = (e as Error).message;
       // One friendly sentence each, and the raw Stripe/DB text stays in the log (§15/§18).
@@ -1433,17 +1446,28 @@ export const billingRouter = router({
           message: 'That is a balance carried forward from before you started using this app, not a payment taken here — there is nothing to send back. To correct it, re-run the go-live step.',
         });
       }
+      // CONFLICT is this one case only: the screen reads it and asks whether it was already refunded there.
+      if (msg === 'stripe_other_account') {
+        throw new TRPCError({ code: 'CONFLICT', message: 'This payment is not in the Stripe account you use now. Refund it in the Stripe account that took it, then record it here.' });
+      }
+      if (msg === 'stripe_still_held') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Stripe says this payment has not been given back yet. Use Refund to send it back.' });
+      }
+      if (msg === 'stripe_disputed') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'The family’s bank is questioning this payment, so Stripe won’t refund it. Answer the dispute in your Stripe dashboard.' });
+      }
       if (msg.startsWith('refund_')) {
         throw new TRPCError({ code: 'BAD_GATEWAY', message: 'The card company refused the refund. Check the payment in Stripe before trying again.' });
       }
       payLog.error('refund failed', { key: input.key, error: msg });
       throw new TRPCError({ code: 'BAD_GATEWAY', message: 'We couldn’t complete that refund. Nothing was changed — please try again.' });
     }
+    const autopayPaused = r.reversed > 0 && !input.keepAutopay ? pauseAutopay(r.familyIds, auditActor(ctx)).length : 0;
     audit(auditActor(ctx), 'payment.refund', {
       entity: 'payment',
       entityId: input.key,
       // Amounts and ids, no names — the audit trail records the act, not the household (§14).
-      detail: { route: r.route, amountCents: r.amountCents, reversed: r.reversed, stripeRefundId: r.stripeRefundId, stripeStatus: r.stripeStatus },
+      detail: { route: r.route, amountCents: r.amountCents, reversed: r.reversed, stripeRefundId: r.stripeRefundId, stripeStatus: r.stripeStatus, autopayPaused },
     });
     if (r.reversed > 0) {
       // Someone should know money left, and the office email may not be the person who pressed it.
@@ -1452,7 +1476,12 @@ export const billingRouter = router({
       // an alert that says only "a refund was recorded" cannot be acted on or even sanity-checked. Same
       // shape as `payment-received` above, which has always included its amount for the same reason.
       const amount = formatMoney(r.amountCents, getCurrency());
-      const how = r.route === 'stripe' ? ' back to the card or bank account it came from' : ' on the ledger — the money still has to be handed back';
+      const how =
+        r.stripeStatus === 'already_returned'
+          ? ' on the ledger (the money had already gone back through Stripe)'
+          : r.route === 'stripe'
+            ? ' back to the card or bank account it came from'
+            : ' on the ledger — the money still has to be handed back';
       // WHO it was for and WHAT it paid go in the office's own email only. `text` names the CHILDREN the
       // money was for — without that the alert is unactionable, which is exactly why that channel exists —
       // while `publicText` reaches third-party sinks and carries the figure and nothing that identifies
@@ -1461,14 +1490,14 @@ export const billingRouter = router({
       const what = r.labels.length ? ` It covered ${r.labels.join(', ')}.` : '';
       void alertStaff('payment-refunded', {
         title: `A payment of ${amount} was refunded`,
-        text: `A refund of ${amount}${who} was made${how}, by ${recordingActor(ctx).name ?? 'the office'}.${what}`,
+        text: `A refund of ${amount}${who} was made${how}, by ${recordingActor(ctx).name ?? 'the office'}.${what}${autopayPaused ? ' Autopay was turned off so the bill is not charged again.' : ''}`,
         publicText: `A tuition refund of ${amount} was recorded (${r.route === 'stripe' ? 'card or bank' : 'by hand'}).`,
       });
       // …and the family, who should not have to take the office's word for it (0.50.0). Off by
       // default like every other message added since, and gated inside the sender, not here.
       for (const familyId of r.familyIds) void sendRefund(familyId, amount);
     }
-    return r;
+    return { ...r, autopayPaused: autopayPaused > 0 };
   }),
 
   // ── Starting mid-year (0.43.0) ───────────────────────────────────────────────

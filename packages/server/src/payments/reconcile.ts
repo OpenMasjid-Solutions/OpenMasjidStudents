@@ -18,6 +18,7 @@ import { payments } from '../db/schema';
 import type { PaymentChannel } from '../db/schema';
 import { recordSplit, splitAcrossFamily, recordedSplit } from '../billing/ledger';
 import { onAutopaySucceeded, onAutopayFailed, abandonRun, pendingRuns } from './autopay';
+import { recordStripeReturns } from './refunds';
 import { stripeClient, loadStripeKeys } from './stripe';
 import { getSetting, setSetting, SETTING_KEYS, getCurrency } from '../settings';
 import { formatMoney } from '../db/money';
@@ -30,6 +31,8 @@ const log = makeLog('reconcile');
 
 /** First-run look-back when no cursor is stored yet (seconds) — a month of history to catch up. */
 const FIRST_RUN_LOOKBACK_SEC = 35 * 24 * 60 * 60;
+/** Stripe search can lag behind by up to an hour, so the cursor never moves closer to now than this. */
+const SEARCH_LAG_SEC = 60 * 60;
 
 /** Stripe PaymentIntent statuses that will never change again without a new action from us. */
 const TERMINAL_FAILURE = new Set(['canceled', 'requires_payment_method']);
@@ -103,6 +106,10 @@ export interface ReconcileResult {
   ok: boolean; // false only when Stripe isn't configured (nothing to do)
   scanned: number;
   recorded: number;
+  /** Did the scan for succeeded payments finish? Autopay must not run on a half-finished answer. */
+  complete: boolean;
+  /** Families whose payment is at Stripe but could not be written down. Autopay must skip them. */
+  unrecordedFamilyIds: string[];
   ranAt: string;
 }
 
@@ -138,7 +145,7 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
   }
   if (!stripe) {
     log.info('reconcile skipped — Stripe not configured');
-    return { ok: false, scanned: 0, recorded: 0, ranAt };
+    return { ok: false, scanned: 0, recorded: 0, complete: false, unrecordedFamilyIds: [], ranAt };
   }
 
   const nowSec = Math.floor(Date.parse(ranAt) / 1000);
@@ -158,6 +165,33 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
   // PIs (no family / unknown origin) are TERMINAL — they can never be recorded, so they don't hold the
   // cursor back (that would wedge the scan forever); we surface them in the log for manual handling.
   let earliestErrored = Infinity;
+  const unrecorded = new Set<string>();
+
+  // Also hold the cursor below any tuition PI still PENDING (async settling / SCA) in this window:
+  // otherwise a later-created SUCCEEDED PI advances the cursor past it, and its eventual success would
+  // never be re-scanned — money silently unbooked. This is load-bearing because there is no webhook
+  // (reconcile is the sole backstop for a portal pay-now the browser didn't confirm).
+  //
+  // ONE SEARCH PER STATUS: Stripe refuses a query that mixes AND with OR, or uses parentheses. And BEFORE
+  // the succeeded scan, so a payment that settles between the two is caught by one of them.
+  let earliestPending = Infinity;
+  let pendingOk = true;
+  try {
+    for (const status of ['processing', 'requires_action']) {
+      let ppage: string | undefined;
+      for (;;) {
+        const pres = await stripe.paymentIntents.search({ query: `status:"${status}" AND metadata["purpose"]:"students-billing" AND created>${since}`, limit: 100, ...(ppage ? { page: ppage } : {}) });
+        for (const p of pres.data) if (p.created < earliestPending) earliestPending = p.created;
+        if (!pres.has_more || !pres.next_page) break;
+        ppage = pres.next_page;
+      }
+    }
+  } catch (e) {
+    // We do not know what is still settling, so the cursor stays exactly where it is (below).
+    pendingOk = false;
+    log.error('reconcile pending scan failed — the cursor stays put until it works', { error: (e as Error).message });
+  }
+
   let page: string | undefined;
   try {
     for (;;) {
@@ -204,6 +238,7 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
             // below this PI so a later run picks it up once the roster catches up. Skipping would
             // advance the cursor past real money and lose it, which §11.4 exists to prevent.
             if (pi.created < earliestErrored) earliestErrored = pi.created;
+            unrecorded.add(familyId);
             log.warn('reconcile: tuition PI has no student to attribute to yet — will retry', { pi: pi.id });
             continue;
           }
@@ -237,6 +272,7 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
           // A transient write failure on ONE PI must not abort the pass — but must NOT let the cursor
           // pass it either. Hold the cursor below it so the next run retries it (idempotent).
           if (pi.created < earliestErrored) earliestErrored = pi.created;
+          unrecorded.add(familyId);
           log.warn('reconcile record failed — will retry next run', { pi: pi.id, error: (e as Error).message });
         }
       }
@@ -247,26 +283,7 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
     // Stripe unreachable / search error: keep whatever we recorded, do NOT advance the cursor, and
     // let the next run retry the same window (recording stays idempotent).
     log.error('reconcile scan failed', { error: (e as Error).message });
-    return { ok: true, scanned, recorded, ranAt };
-  }
-
-  // Also hold the cursor below any tuition PI still PENDING (async settling / SCA) in this window:
-  // otherwise a later-created SUCCEEDED PI advances the cursor past it, and its eventual success would
-  // never be re-scanned — money silently unbooked. This is load-bearing because there is no webhook
-  // (reconcile is the sole backstop for a portal pay-now the browser didn't confirm). Best-effort: a
-  // failed pending scan just leaves the cursor at maxCreated (the rare async case → a manual reconcile).
-  let earliestPending = Infinity;
-  try {
-    const pendingQuery = `metadata["purpose"]:"students-billing" AND (status:"processing" OR status:"requires_action") AND created>${since}`;
-    let ppage: string | undefined;
-    for (;;) {
-      const pres = await stripe.paymentIntents.search({ query: pendingQuery, limit: 100, ...(ppage ? { page: ppage } : {}) });
-      for (const p of pres.data) if (p.created < earliestPending) earliestPending = p.created;
-      if (!pres.has_more || !pres.next_page) break;
-      ppage = pres.next_page;
-    }
-  } catch (e) {
-    log.warn('reconcile pending scan failed — cursor not held for pending PIs this run', { error: (e as Error).message });
+    return { ok: true, scanned, recorded, complete: false, unrecordedFamilyIds: [...unrecorded], ranAt };
   }
 
   // Resolve autopay runs stuck at 'pending'. This scan is SEPARATE from the succeeded-PI scan above
@@ -276,14 +293,25 @@ export async function reconcile(actor: AuditActor): Promise<ReconcileResult> {
   // exactly like "autopay stopped working" months later.
   const stuck = await resolveStuckRuns(actor);
 
+  // Money given back at Stripe rather than here (a refund made there, a lost dispute). Never blocks the
+  // rest of the pass: it is stateless, so a failure is simply looked at again next time.
+  let returned = 0;
+  try {
+    returned = await recordStripeReturns(stripe);
+  } catch (e) {
+    log.warn('could not check Stripe for refunds and disputes — will retry next pass', { error: (e as Error).message });
+  }
+
   // Never advance the cursor to/past a PI that errored on record OR is still pending — cap it strictly
   // below the earliest such PI so it is re-scanned once it succeeds (money is never silently skipped, §11.4).
   const holdBelow = Math.min(earliestErrored, earliestPending);
-  const nextCursor = holdBelow === Infinity ? maxCreated : Math.min(maxCreated, holdBelow - 1);
-  setSetting(SETTING_KEYS.reconcileCursor, String(nextCursor));
-  setSetting(SETTING_KEYS.reconcileLast, JSON.stringify({ ranAt, scanned, recorded, stuckResolved: stuck.resolved }));
-  log.info('reconcile complete', { scanned, recorded, stuckChecked: stuck.checked, stuckResolved: stuck.resolved });
-  return { ok: true, scanned, recorded, ranAt };
+  const nextCursor = pendingOk ? Math.min(maxCreated, holdBelow - 1, Math.max(cursor, nowSec - SEARCH_LAG_SEC)) : cursor;
+  // A parent coming back from their bank mid-pass may have moved it further back (payments/inFlight.ts).
+  const stored = Number(getSetting(SETTING_KEYS.reconcileCursor)) || cursor;
+  setSetting(SETTING_KEYS.reconcileCursor, String(stored < cursor ? Math.min(nextCursor, stored) : nextCursor));
+  setSetting(SETTING_KEYS.reconcileLast, JSON.stringify({ ranAt, scanned, recorded, returned, stuckResolved: stuck.resolved }));
+  log.info('reconcile complete', { scanned, recorded, returned, stuckChecked: stuck.checked, stuckResolved: stuck.resolved });
+  return { ok: true, scanned, recorded, complete: true, unrecordedFamilyIds: [...unrecorded], ranAt };
 }
 
 /** The last reconcile run's summary, for the finance UI (null before the first run). */

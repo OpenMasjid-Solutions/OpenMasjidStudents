@@ -55,6 +55,7 @@ import {
 } from 'lucide-react';
 import { fadeRise } from '../lib/motion';
 import { trpc } from '../lib/trpc';
+import { useSaveStripeAccount } from '../lib/stripeAccount';
 import { toCsv, downloadCsv } from '../lib/csv';
 import { downloadXlsx, toXlsx } from '../lib/xlsxWrite';
 import { formatMoney, parseCents } from '../lib/money';
@@ -102,7 +103,7 @@ export function FirstRunSetup() {
   const logoSet = trpc.settings.logoSet.useMutation();
   const template = trpc.people.importTemplate.useQuery();
   const stripeAccounts = trpc.settings.stripeAccountsGet.useQuery();
-  const saveStripeAccount = trpc.settings.stripeAccountSet.useMutation();
+  const saveStripeAccount = useSaveStripeAccount();
 
   // No school id is passed to anything below. On a first run there is one school by definition, and the
   // server falls back to it (`fallbackSchool`); a madrasah that later runs a second school sets its
@@ -325,7 +326,8 @@ export function FirstRunSetup() {
     setMsg(null);
     setErr(null);
     try {
-      const r = await saveStripeAccount.mutateAsync({ accountId: accountEff });
+      const r = await saveStripeAccount.save(accountEff);
+      if (!r) return;
       setMsg(r.ready ? t('settings.paymentsReady') : t('settings.paymentsNotReady'));
       setAccount(null);
       await utils.settings.stripeAccountsGet.invalidate();

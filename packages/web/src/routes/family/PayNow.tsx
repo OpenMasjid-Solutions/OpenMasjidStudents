@@ -4,7 +4,8 @@
  * Parent portal — Pay now (CLAUDE.md §13.2). Card data NEVER touches our server: the browser
  * confirms the PaymentIntent with Stripe Elements; our backend only ever sees Stripe ids. On
  * success we call confirmPayment (the server retrieves the PI and records it — no webhook); the
- * daily reconcile is the backstop, so success is worded softly. Shown only when card payments are
+ * daily reconcile is the backstop, so success is worded softly. A BANK payment is not a success yet: it
+ * takes days and can bounce, so it gets its own words, and no second payment is offered meanwhile. Shown only when card payments are
  * available (keys loaded).
  *
  * `chosen` is the itemized half (0.43.0): a parent who ticked "Book fee" on the home screen pays that
@@ -18,6 +19,7 @@ import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-
 import { useTranslation } from 'react-i18next';
 import { trpc } from '../../lib/trpc';
 import { formatMoney, parseCents } from '../../lib/money';
+import { payOutcome } from '../../lib/payOutcome';
 
 export interface ChosenLine {
   itemId: string;
@@ -25,9 +27,10 @@ export interface ChosenLine {
   amountCents: number;
 }
 
-export function PayNow({ familyId, owedCents, currency, onPaid, chosen = [] }: { familyId: string; owedCents: number; currency: string; onPaid: () => void; chosen?: ChosenLine[] }) {
+export function PayNow({ familyId, owedCents, currency, onPaid, chosen = [] }: { familyId: string; owedCents: number; currency: string; onPaid: (processing: boolean) => void; chosen?: ChosenLine[] }) {
   const { t } = useTranslation();
   const create = trpc.portal.createPayment.useMutation();
+  const inProgress = trpc.portal.paymentInProgress.useQuery({ familyId });
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState((Math.max(owedCents, 100) / 100).toFixed(2));
   const [error, setError] = useState('');
@@ -80,6 +83,10 @@ export function PayNow({ familyId, owedCents, currency, onPaid, chosen = [] }: {
         </Elements>
       </div>
     );
+  }
+
+  if (inProgress.data) {
+    return <div className="notice" role="status" style={{ marginBlockStart: '0.75rem' }}>{t('family.payInProgress', { amount: formatMoney(inProgress.data.amountCents, currency) })}</div>;
   }
 
   // Nothing due right now → this is a parent paying AHEAD. Same flow, honest wording: they are
@@ -147,12 +154,12 @@ export function PayNow({ familyId, owedCents, currency, onPaid, chosen = [] }: {
   );
 }
 
-function PayForm({ familyId, onPaid, lines }: { familyId: string; onPaid: () => void; lines: ChosenLine[] }) {
+function PayForm({ familyId, onPaid, lines }: { familyId: string; onPaid: (processing: boolean) => void; lines: ChosenLine[] }) {
   const { t } = useTranslation();
   const stripe = useStripe();
   const elements = useElements();
   const confirm = trpc.portal.confirmPayment.useMutation();
-  const [status, setStatus] = useState<'idle' | 'paying' | 'done' | 'error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'paying' | 'done' | 'processing' | 'error'>('idle');
   const [error, setError] = useState('');
 
   async function submit(e: FormEvent) {
@@ -167,23 +174,32 @@ function PayForm({ familyId, onPaid, lines }: { familyId: string; onPaid: () => 
       return;
     }
     // Record it server-side on return (no webhook). Best-effort: if this call fails, the daily
-    // reconcile still records the payment — so we always show the soft success.
+    // reconcile still records the payment, and Stripe's own answer decides what the parent is told.
+    let answer: string | undefined = paymentIntent?.status;
     if (paymentIntent?.id) {
       try {
         // The ticked lines ride along so the server can settle exactly those. If this call never
         // happens, reconciliation records the money the ordinary way (oldest bill first) — the lines
         // are a refinement of where it lands, never a condition of it landing.
-        await confirm.mutateAsync({ familyId, paymentIntentId: paymentIntent.id, ...(lines.length ? { lines: lines.map((l) => ({ itemId: l.itemId, amountCents: l.amountCents })) } : {}) });
+        const r = await confirm.mutateAsync({ familyId, paymentIntentId: paymentIntent.id, ...(lines.length ? { lines: lines.map((l) => ({ itemId: l.itemId, amountCents: l.amountCents })) } : {}) });
+        answer = r.status;
       } catch {
         /* reconciliation (§11.4) will pick it up */
       }
     }
-    setStatus('done');
-    onPaid();
+    const outcome = payOutcome(answer);
+    if (outcome === 'failed') {
+      setError(t('family.payError'));
+      setStatus('error');
+      return;
+    }
+    setStatus(outcome === 'paid' ? 'done' : 'processing');
+    onPaid(outcome === 'processing');
   }
 
   const ok = useMemo(() => !!stripe && !!elements, [stripe, elements]);
   if (status === 'done') return <div className="notice notice--ok">{t('family.paidOptimistic')}</div>;
+  if (status === 'processing') return <div className="notice" role="status">{t('family.payProcessing')}</div>;
 
   return (
     <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>

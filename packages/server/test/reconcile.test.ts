@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
-import { freshApp, makeCtx } from './harness';
+import { freshApp, makeCtx, quietStripe } from './harness';
 import { autopayEnrollments, autopayRuns, paymentMethods, paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, students, families, settings } from '../src/db/schema';
 import type { Role } from '../src/db/schema';
 
@@ -82,14 +82,22 @@ describe('reconcile — not configured', () => {
 describe('reconcile — with mocked Stripe search', () => {
   const empty = () => ({ data: [] as FakePI[], has_more: false, next_page: null });
   let searchImpl: () => { data: FakePI[]; has_more: boolean; next_page: string | null } = empty;
-  let pendingImpl: () => { data: FakePI[]; has_more: boolean; next_page: string | null } = empty; // the cursor-hold pending scan
+  let pendingImpl: (query: string) => { data: FakePI[]; has_more: boolean; next_page: string | null } = empty; // the cursor-hold pending scan
   let searchCalls = 0;
+  /** Pages of the succeeded scan asked for so far. */
+  let succeededCalls = 0;
   const fakeStripe = {
+    ...quietStripe,
     paymentIntents: {
+      ...quietStripe.paymentIntents,
       search: async (args: { query?: string }) => {
+        const query = args?.query ?? '';
+        // What the real API does: one operator per query, and no parentheses.
+        if (/[()]/.test(query) || (/ AND /.test(query) && / OR /.test(query))) throw new Error('We were unable to parse your search query.');
         searchCalls++;
-        // reconcile runs two searches: the succeeded scan and a pending-PI scan (to hold the cursor).
-        if (args?.query && /processing|requires_action/.test(args.query)) return pendingImpl();
+        // reconcile searches for the succeeded, and for each of the two pending statuses (to hold the cursor).
+        if (/processing|requires_action/.test(query)) return pendingImpl(query);
+        succeededCalls++;
         return searchImpl();
       },
     },
@@ -98,6 +106,7 @@ describe('reconcile — with mocked Stripe search', () => {
   beforeAll(() => stripeMod._setStripeForTest({}, fakeStripe as unknown as Stripe));
   beforeEach(() => {
     searchCalls = 0;
+    succeededCalls = 0;
     searchImpl = empty;
     pendingImpl = empty;
   });
@@ -142,11 +151,11 @@ describe('reconcile — with mocked Stripe search', () => {
   it('paginates through has_more pages', async () => {
     const familyId = await familyWithInvoice(20000);
     searchImpl = () =>
-      searchCalls === 1
+      succeededCalls === 1
         ? { data: [pi({ id: 'pi_p1', metadata: { purpose: 'students-billing', omos_app: 'kiosk', students_family_id: familyId } })], has_more: true, next_page: 'pg2' }
         : { data: [pi({ id: 'pi_p2', metadata: { purpose: 'students-billing', omos_app: 'donations', students_family_id: familyId } })], has_more: false, next_page: null };
     const r = await recon.reconcile(sysActor);
-    expect(searchCalls).toBe(3); // 2 succeeded pages + 1 pending-PI scan (cursor hold)
+    expect(searchCalls).toBe(4); // 2 succeeded pages + one scan per pending status (cursor hold)
     expect(r).toMatchObject({ scanned: 2, recorded: 2 });
   });
 
@@ -160,6 +169,47 @@ describe('reconcile — with mocked Stripe search', () => {
     pendingImpl = () => ({ data: [pi({ id: 'pi_pending', created: 100, status: 'processing', metadata: { purpose: 'students-billing', omos_app: 'students-portal', students_channel: 'portal', students_family_id: familyId } })], has_more: false, next_page: null });
     await recon.reconcile(sysActor);
     expect(cursorVal()).toBe('99'); // held below the pending PI (created 100), NOT advanced to 200
+  });
+
+  it.each(['processing', 'requires_action'])('records a slow %s bank payment once it arrives, even after newer ones', async (status) => {
+    const familyId = await familyWithInvoice(20000);
+    app.dbmod.db.insert(settings).values({ key: 'stripe_reconcile_cursor', value: '1', updatedAt: new Date() }).run();
+    const slow = { created: 100, metadata: { purpose: 'students-billing', omos_app: 'students-portal', students_channel: 'portal', students_family_id: familyId } };
+    const quick = pi({ id: 'pi_quick', created: 200, metadata: { purpose: 'students-billing', omos_app: 'donations', students_family_id: familyId } });
+    searchImpl = () => ({ data: [quick], has_more: false, next_page: null });
+    pendingImpl = (q) => (q.includes(`status:"${status}"`) ? { data: [pi({ id: 'pi_slow', status, ...slow })], has_more: false, next_page: null } : empty());
+    await recon.reconcile(sysActor);
+    // Days later it settles. Only what is newer than the cursor comes back from Stripe.
+    pendingImpl = empty;
+    searchImpl = () => ({ data: [pi({ id: 'pi_slow', ...slow }), quick].filter((p) => p.created > Number(cursorVal()) - 1), has_more: false, next_page: null });
+    await recon.reconcile(sysActor);
+    expect(rowsForPi('pi_slow')).toHaveLength(1);
+  });
+
+  it('leaves the cursor alone, and says so, when it cannot see what is still settling', async () => {
+    const familyId = await familyWithInvoice();
+    app.dbmod.db.insert(settings).values({ key: 'stripe_reconcile_cursor', value: '1', updatedAt: new Date() }).run();
+    searchImpl = () => ({ data: [pi({ id: 'pi_ok', created: 200, metadata: { purpose: 'students-billing', omos_app: 'donations', students_family_id: familyId } })], has_more: false, next_page: null });
+    pendingImpl = () => { throw new Error('network'); };
+    const r = await recon.reconcile(sysActor);
+    expect(r).toMatchObject({ ok: true, complete: true, recorded: 1 });
+    expect(cursorVal()).toBe('1');
+  });
+
+  it('never moves the cursor into the last hour, which Stripe’s search may not show yet', async () => {
+    const familyId = await familyWithInvoice();
+    const now = Math.floor(Date.now() / 1000);
+    app.dbmod.db.insert(settings).values({ key: 'stripe_reconcile_cursor', value: '1', updatedAt: new Date() }).run();
+    searchImpl = () => ({ data: [pi({ id: 'pi_now', created: now - 5, metadata: { purpose: 'students-billing', omos_app: 'donations', students_family_id: familyId } })], has_more: false, next_page: null });
+    await recon.reconcile(sysActor);
+    expect(Number(cursorVal())).toBeLessThanOrEqual(now - 3590);
+  });
+
+  it('names the family whose payment it could not write down, so autopay leaves them alone', async () => {
+    searchImpl = () => ({ data: [pi({ id: 'pi_bad', metadata: { purpose: 'students-billing', omos_app: 'donations', students_family_id: 'fam_missing' } })], has_more: false, next_page: null });
+    expect(await recon.reconcile(sysActor)).toMatchObject({ complete: true, unrecordedFamilyIds: ['fam_missing'] });
+    searchImpl = () => { throw new Error('network'); };
+    expect(await recon.reconcile(sysActor)).toMatchObject({ complete: false });
   });
 
   it('holds the cursor below a PI that errored on record, then re-records it next run (no money loss)', async () => {

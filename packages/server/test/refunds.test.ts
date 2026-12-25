@@ -21,8 +21,8 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import type Stripe from 'stripe';
 import { eq } from 'drizzle-orm';
-import { freshApp, makeCtx } from './harness';
-import { paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, students, families, users, auditLog, paymentMethods, autopayEnrollments } from '../src/db/schema';
+import { freshApp, makeCtx, quietStripe, stripeList } from './harness';
+import { paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, students, families, users, auditLog, paymentMethods, autopayEnrollments, settings } from '../src/db/schema';
 import type { Role } from '../src/db/schema';
 
 let app: Awaited<ReturnType<typeof freshApp>>;
@@ -33,8 +33,21 @@ const caller = (role: Role) => app.appRouter.createCaller(makeCtx({ origin: 'lan
 /** Every refund Stripe was asked for, with its request options (so idempotency can be asserted). */
 const refundCalls: { args: Record<string, unknown>; opts: Record<string, unknown> | undefined }[] = [];
 let refundImpl: () => unknown = () => ({ id: 're_1', status: 'succeeded' });
+/** The charge as Stripe has it now; null = this account never took it. */
+let charge: Record<string, unknown> | null = {};
+let stripeRefunds: Record<string, unknown>[] = [];
+let stripeDisputes: Record<string, unknown>[] = [];
 const fakeStripe = {
+  paymentIntents: {
+    ...quietStripe.paymentIntents,
+    retrieve: async (id: string) => {
+      if (!charge) throw Object.assign(new Error('No such payment_intent'), { code: 'resource_missing' });
+      return { id, status: 'succeeded', latest_charge: { id: 'ch_1', refunded: false, disputed: false, ...charge } };
+    },
+  },
+  disputes: { list: () => stripeList(stripeDisputes) },
   refunds: {
+    list: () => stripeList(stripeRefunds),
     create: async (args: Record<string, unknown>, opts?: Record<string, unknown>) => {
       refundCalls.push({ args, opts });
       return refundImpl();
@@ -50,8 +63,11 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   const { db } = app.dbmod;
-  for (const t of [paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, autopayEnrollments, paymentMethods, students, families, users, auditLog]) db.delete(t).run();
+  for (const t of [paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, autopayEnrollments, paymentMethods, students, families, users, auditLog, settings]) db.delete(t).run();
   refundCalls.length = 0;
+  charge = {};
+  stripeRefunds = [];
+  stripeDisputes = [];
   refundImpl = () => ({ id: 're_1', status: 'succeeded' });
 });
 
@@ -410,6 +426,170 @@ describe('autopay on the billing record', () => {
     const r = await caller('finance').billing.familyBilling({ familyId });
     expect(r.autopay.enabled).toBe(true);
     expect(r.autopay.method).toBeNull();
+  });
+});
+
+/** Turn autopay on for a household that has a saved card. */
+function onAutopay(familyId: string) {
+  const { db } = app.dbmod;
+  const ts = new Date();
+  db.update(families).set({ stripeCustomerId: 'cus_1' }).where(eq(families.id, familyId)).run();
+  db.insert(paymentMethods).values({ id: 'pm_a', familyId, type: 'card', brand: 'visa', last4: '4242', expMonth: 4, expYear: 2030, isDefault: true, createdAt: ts }).run();
+  db.insert(autopayEnrollments).values({ familyId, enabled: true, defaultPmId: 'pm_a', consentAt: ts, failureCount: 0, nextAttemptAt: null, createdAt: ts, updatedAt: ts }).run();
+}
+const autopayDue = async () => (await import('../src/payments/autopay')).autopayDue('2026-08-01');
+
+describe('a refund and autopay', () => {
+  it('turns autopay off, so the re-opened bill is not charged the next morning', async () => {
+    const { familyId } = await household();
+    cardCharge(familyId);
+    onAutopay(familyId);
+    expect((await caller('finance').billing.refundable({})).transactions[0]).toMatchObject({ autopayOn: true }); // the screen warns
+
+    const r = await caller('finance').billing.refund({ key: 'pi_card_1' });
+    expect(r).toMatchObject({ autopayPaused: true });
+    expect(ledger.familyBalance(familyId).owedCents).toBe(40000);
+    expect(await autopayDue()).toEqual([]);
+  });
+
+  it('leaves it on when the office says so', async () => {
+    const { familyId } = await household();
+    cardCharge(familyId);
+    onAutopay(familyId);
+    expect(await caller('finance').billing.refund({ key: 'pi_card_1', keepAutopay: true })).toMatchObject({ autopayPaused: false });
+    expect(await autopayDue()).toHaveLength(1);
+  });
+});
+
+describe('money that already went back at Stripe', () => {
+  it('is put right here without asking Stripe to refund it again', async () => {
+    const { familyId } = await household();
+    cardCharge(familyId);
+    refundImpl = () => { throw new Error('charge_already_refunded'); };
+    charge = { refunded: true };
+    expect(await caller('finance').billing.refund({ key: 'pi_card_1' })).toMatchObject({ reversed: 2, stripeStatus: 'already_returned' });
+    expect(refundCalls).toHaveLength(0);
+    expect(ledger.familyBalance(familyId).owedCents).toBe(40000);
+  });
+
+  it('will not refund a payment the bank is questioning, but records one it took back', async () => {
+    const { familyId } = await household();
+    cardCharge(familyId);
+    charge = { disputed: true };
+    stripeDisputes = [{ id: 'dp_1', status: 'needs_response' }];
+    await expect(caller('finance').billing.refund({ key: 'pi_card_1' })).rejects.toThrow(/questioning/);
+    expect(ledger.familyBalance(familyId).owedCents).toBe(0);
+    stripeDisputes = [{ id: 'dp_1', status: 'lost' }];
+    expect(await caller('finance').billing.refund({ key: 'pi_card_1' })).toMatchObject({ reversed: 2 });
+    expect(refundCalls).toHaveLength(0);
+  });
+
+  it('asks before recording a payment from another Stripe account, and only takes the office’s word there', async () => {
+    const { familyId } = await household();
+    cardCharge(familyId);
+    // Our own account still has the money: "already refunded" is wrong, and must not be believed.
+    await expect(caller('finance').billing.refund({ key: 'pi_card_1', alreadyReturned: true })).rejects.toThrow(/not been given back/);
+    charge = null;
+    await expect(caller('finance').billing.refund({ key: 'pi_card_1' })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(ledger.familyBalance(familyId).owedCents).toBe(0);
+    expect(await caller('finance').billing.refund({ key: 'pi_card_1', alreadyReturned: true })).toMatchObject({ reversed: 2 });
+    expect(refundCalls).toHaveLength(0);
+  });
+});
+
+describe('refunds and disputes made in Stripe', () => {
+  const sys = { userId: null, role: 'system', name: 'reconciliation' };
+  const nowSec = () => Math.floor(Date.now() / 1000);
+  const refundAt = (o: Record<string, unknown> = {}) => ({ id: 're_dash', status: 'succeeded', payment_intent: 'pi_card_1', amount: 40000, charge: { amount_refunded: 40000 }, created: nowSec(), ...o });
+  const dispute = (o: Record<string, unknown> = {}) => ({ id: 'dp_9', status: 'needs_response', payment_intent: 'pi_card_1', amount: 40000, created: nowSec(), ...o });
+
+  /** Run the daily check, returning what the office was told. */
+  async function check() {
+    const { reconcile } = await import('../src/payments/reconcile');
+    const alerts = await import('../src/alerts');
+    const told: { title: string; text: string; publicText: string }[] = [];
+    const spy = vi.spyOn(alerts, 'alertStaff').mockImplementation(async (_e, m) => { told.push(m as (typeof told)[number]); });
+    try {
+      await reconcile(sys);
+    } finally {
+      spy.mockRestore();
+    }
+    return told;
+  }
+  /** A paid, autopay household on an install that has been watching Stripe since yesterday. */
+  async function paid() {
+    const h = await household();
+    cardCharge(h.familyId);
+    onAutopay(h.familyId);
+    app.dbmod.db.insert(settings).values({ key: 'stripe_returns_from', value: String(nowSec() - 86400), updatedAt: new Date() }).run();
+    return h;
+  }
+
+  it('re-opens the bill, turns autopay off and tells the office — once', async () => {
+    const { familyId } = await paid();
+    stripeRefunds = [refundAt()];
+    const told = await check();
+    expect(ledger.familyBalance(familyId).owedCents).toBe(40000);
+    expect(await autopayDue()).toEqual([]);
+    expect(told).toHaveLength(1);
+    expect(told[0].text).toContain('Yusuf Ismail');
+    expect(told[0].publicText).not.toContain('Ismail');
+    expect(refundCalls).toHaveLength(0);
+    expect(await check()).toHaveLength(0);
+    expect(liveRows().filter((p) => p.reversalOf)).toHaveLength(2);
+  });
+
+  it('counts a refund that kept only the processing fee as a whole one', async () => {
+    const { familyId } = await paid(); // $400 tuition on a $411.90 charge
+    stripeRefunds = [refundAt({ charge: { amount: 41190, amount_refunded: 40000, refunded: false } })];
+    await check();
+    expect(ledger.familyBalance(familyId).owedCents).toBe(40000);
+    expect(refundCalls).toHaveLength(0); // and never sends the fee back as well
+  });
+
+  it('leaves the bill alone for part of a payment, and says what to do', async () => {
+    const { familyId } = await paid();
+    stripeRefunds = [refundAt({ amount: 5000, charge: { amount_refunded: 5000 } })];
+    const told = await check();
+    expect(ledger.familyBalance(familyId).owedCents).toBe(0);
+    expect(told).toHaveLength(1);
+    expect(told[0].text).toMatch(/\$50\.00.*one-off charge/);
+    expect(await check()).toHaveLength(0);
+  });
+
+  it('warns once when a dispute opens, and re-opens the bill only if the bank decides against the masjid', async () => {
+    const { familyId } = await paid();
+    stripeDisputes = [dispute()];
+    expect(await check()).toHaveLength(1);
+    expect(await check()).toHaveLength(0);
+    expect(ledger.familyBalance(familyId).owedCents).toBe(0);
+
+    stripeDisputes = [dispute({ status: 'won' })];
+    expect(await check()).toHaveLength(0);
+    expect(ledger.familyBalance(familyId).owedCents).toBe(0);
+
+    stripeDisputes = [dispute({ status: 'lost' })];
+    expect(await check()).toHaveLength(1);
+    expect(ledger.familyBalance(familyId).owedCents).toBe(40000);
+    expect(await autopayDue()).toEqual([]);
+  });
+
+  it('ignores failed refunds, refunds made here, and payments it has never heard of', async () => {
+    const { familyId } = await paid();
+    stripeRefunds = [refundAt({ status: 'failed' }), refundAt({ id: 're_x', payment_intent: 'pi_donation' })];
+    expect(await check()).toHaveLength(0);
+    expect(ledger.familyBalance(familyId).owedCents).toBe(0);
+    await caller('finance').billing.refund({ key: 'pi_card_1' });
+    stripeRefunds = [refundAt()];
+    expect(await check()).toHaveLength(0);
+  });
+
+  it('does not rewrite old history the first time it runs', async () => {
+    const { familyId } = await household();
+    cardCharge(familyId);
+    stripeRefunds = [refundAt()];
+    expect(await check()).toHaveLength(0);
+    expect(ledger.familyBalance(familyId).owedCents).toBe(0);
   });
 });
 

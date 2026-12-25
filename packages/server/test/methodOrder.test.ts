@@ -20,7 +20,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import type Stripe from 'stripe';
 import { eq } from 'drizzle-orm';
-import { freshApp, makeCtx } from './harness';
+import { freshApp, makeCtx, quietStripe } from './harness';
 import { paymentAllocations, payments, invoiceItems, invoices, studentFees, feePlans, students, families, users, auditLog, guardians, guardianFamilies, guardianUsers, paymentMethods, autopayEnrollments, autopayRuns } from '../src/db/schema';
 import type { Role } from '../src/db/schema';
 
@@ -42,6 +42,7 @@ const fakeStripe = {
     detach: async () => ({}),
   },
   paymentIntents: {
+    ...quietStripe.paymentIntents,
     create: async (args: Record<string, unknown>) => {
       charged.push(String(args.payment_method));
       return piImpl();
