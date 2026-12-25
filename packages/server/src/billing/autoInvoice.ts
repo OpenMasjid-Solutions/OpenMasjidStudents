@@ -125,7 +125,7 @@ export function runAutoInvoice(today = new Date()): AutoInvoiceResult {
   // Tell whoever asked to be told: this job runs at 2am and bills every family, and until now the only
   // trace of it was a line in the container log.
   // A count, a month and a school name — no family in any of them, so the two texts are the same here.
-  const text = `${r.created} invoice(s) were generated automatically for ${label}.${missing.length ? ` Nobody was billed in ${missing.join(', ')}: set a current school year there first.` : ''}`;
+  const text = `${r.created === 1 ? '1 invoice was' : `${r.created} invoices were`} generated automatically for ${label}.${missing.length ? ` Nobody was billed in ${missing.join(', ')}: set a current school year there first.` : ''}`;
   void alertStaff('invoices-generated', {
     title: 'This month’s invoices were generated',
     text,

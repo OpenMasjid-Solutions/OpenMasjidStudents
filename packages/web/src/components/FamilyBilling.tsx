@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { Printer, Pencil, Repeat, Users } from 'lucide-react';
 import { describeMethod, methodTitle } from '../lib/paymentMethod';
 import { trpc } from '../lib/trpc';
+import { monthLabel } from '../lib/months';
 import { formatMoney, parseCents, parseSignedCents } from '../lib/money';
 import { formatDate, type DateFormat } from '../lib/dates';
 import { withBase } from '../lib/base';
@@ -286,7 +287,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                     );
                   })}
                   {available.length > 0 && (
-                    <select className="input glass-inset" style={{ flex: '0 1 12rem' }} value="" onChange={async (e) => { if (e.target.value) { await assign.mutateAsync({ studentId, feePlanId: e.target.value }); await refresh(); } }}>
+                    <select className="input glass-inset" style={{ flex: '0 1 12rem' }} aria-label={g.fees.length ? t('billing.addFee') : t('billing.assignFee')} value="" onChange={async (e) => { if (e.target.value) { await assign.mutateAsync({ studentId, feePlanId: e.target.value }); await refresh(); } }}>
                       <option value="">{g.fees.length ? t('billing.addFee') : t('billing.assignFee')}</option>
                       {available.map((p) => <option key={p.id} value={p.id}>{p.name} · {money(p.amountCents)}</option>)}
                     </select>
@@ -299,14 +300,14 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
 
         {override && (
           <form className="inline-form glass-inset" onSubmit={saveOverride}>
-            <div className="field" style={{ flex: '0 1 9rem' }}>
-              <label className="label">{t('billing.overrideAmount')}</label>
+            <label className="field" style={{ flex: '0 1 9rem' }}>
+              <span className="label">{t('billing.overrideAmount')}</span>
               <input type="number" step="0.01" min="0" className="input glass-inset" value={override.amount} onChange={(e) => setOverrideForm({ ...override, amount: e.target.value })} placeholder={t('billing.planPrice')} autoFocus />
-            </div>
-            <div className="field">
-              <label className="label">{t('billing.overrideNote')}</label>
+            </label>
+            <label className="field">
+              <span className="label">{t('billing.overrideNote')}</span>
               <input className="input glass-inset" value={override.note} onChange={(e) => setOverrideForm({ ...override, note: e.target.value })} maxLength={200} placeholder={t('billing.overrideNoteHint')} />
-            </div>
+            </label>
             <button type="submit" className="btn btn--primary" disabled={setOverride.isPending}>{t('common.save')}</button>
             <button type="button" className="btn btn--ghost" onClick={() => setOverrideForm(null)}>{t('common.cancel')}</button>
             <p className="hint">{t('billing.overrideHint')}</p>
@@ -337,12 +338,12 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
             {standingFor && (
               <div className="glass-inset" style={{ padding: '0.6rem 0.75rem' }}>
                 {feeGroups.length > 1 && (
-                  <div className="field" style={{ marginBlockEnd: '0.5rem', maxWidth: '16rem' }}>
-                    <label className="label">{t('billing.forStudent')}</label>
+                  <label className="field" style={{ marginBlockEnd: '0.5rem', maxWidth: '16rem' }}>
+                    <span className="label">{t('billing.forStudent')}</span>
                     <select className="input glass-inset" value={standingFor} onChange={(e) => setStandingFor(e.target.value)}>
                       {feeGroups.map(([id, g]) => <option key={id} value={id}>{g.name}</option>)}
                     </select>
-                  </div>
+                  </label>
                 )}
                 <p className="hint" style={{ marginBlockStart: 0 }}>{t('billing.standingIntro')}</p>
                 {/* The warning, above the switch rather than under it — the same placement the processing-fee
@@ -361,22 +362,22 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                       <span>{t('billing.standingOn')}</span>
                     </label>
                     <div className="inline-form glass-inset">
-                      <div className="field" style={{ flex: '0 1 10rem' }}>
-                        <label className="label">{t('billing.channel')}</label>
+                      <label className="field" style={{ flex: '0 1 10rem' }}>
+                        <span className="label">{t('billing.channel')}</span>
                         <select className="input glass-inset" value={standing.data.channel} onChange={(e) => void saveStanding({ channel: e.target.value })}>
                           {MANUAL_CHANNELS.map((c) => <option key={c} value={c}>{t(`billing.ch_${c}`)}</option>)}
                         </select>
-                      </div>
-                      <div className="field" style={{ flex: '0 1 8rem' }}>
-                        <label className="label">{t('billing.standingDay')}</label>
+                      </label>
+                      <label className="field" style={{ flex: '0 1 8rem' }}>
+                        <span className="label">{t('billing.standingDay')}</span>
                         <select className="input glass-inset" value={standing.data.dayOfMonth} onChange={(e) => void saveStanding({ dayOfMonth: Number(e.target.value) })}>
                           {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
                         </select>
-                      </div>
-                      <div className="field" style={{ flex: '1 1 10rem' }}>
-                        <label className="label">{t('billing.memo')}</label>
+                      </label>
+                      <label className="field" style={{ flex: '1 1 10rem' }}>
+                        <span className="label">{t('billing.memo')}</span>
                         <input className="input glass-inset" value={standingMemo} onChange={(e) => setStandingMemo(e.target.value)} onBlur={() => void saveStanding({ memo: standingMemo })} maxLength={200} />
-                      </div>
+                      </label>
                     </div>
                     {/* The live figure, which is the whole safeguard made visible: no amount is stored, so
                         this is what the scheduler itself would record today. */}
@@ -385,7 +386,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                         ? t('billing.standingWould', { amount: money(standing.data.wouldRecord), on: formatDate(standing.data.runsOn, dateFormat) })
                         : t('billing.standingNothingOwed', { on: formatDate(standing.data.runsOn, dateFormat) })}
                     </p>
-                    {standing.data.lastPeriod && <p className="hint">{t('billing.standingLast', { period: standing.data.lastPeriod })}</p>}
+                    {standing.data.lastPeriod && <p className="hint">{t('billing.standingLast', { period: monthLabel(standing.data.lastPeriod) })}</p>}
                   </>
                 )}
               </div>
@@ -414,12 +415,12 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
             {yearFor && (
               <div className="glass-inset" style={{ padding: '0.6rem 0.75rem' }}>
                 {feeGroups.length > 1 && (
-                  <div className="field" style={{ marginBlockEnd: '0.5rem', maxWidth: '16rem' }}>
-                    <label className="label">{t('billing.forStudent')}</label>
+                  <label className="field" style={{ marginBlockEnd: '0.5rem', maxWidth: '16rem' }}>
+                    <span className="label">{t('billing.forStudent')}</span>
                     <select className="input glass-inset" value={yearFor} onChange={(e) => setYearFor(e.target.value)}>
                       {feeGroups.map(([id, g]) => <option key={id} value={id}>{g.name}</option>)}
                     </select>
-                  </div>
+                  </label>
                 )}
                 {!year.data ? (
                   <p className="muted" style={{ fontSize: '0.9rem', margin: 0 }}>{t('common.loading')}</p>
@@ -489,13 +490,13 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                     <td>{c.fullName}</td>
                     <td>{c.label}{c.note && <span className="muted"> · {c.note}</span>}</td>
                     <td className={c.amountCents < 0 ? 'merit-total is-pos' : ''}>{money(c.amountCents)}</td>
-                    <td>{c.periodKey ?? '—'}</td>
+                    <td>{c.periodKey ? monthLabel(c.periodKey) : '—'}</td>
                     <td><span className={`chip ${c.status === 'invoiced' ? 'is-accent' : c.status === 'void' ? 'is-muted' : ''}`}>{t(`billing.cs_${c.status}`)}</span></td>
                     <td className="actions">
                       {c.status === 'pending' && (
                         <button
                           type="button"
-                          className="btn btn--ghost btn--sm"
+                          className="btn btn--ghost btn--sm is-danger"
                           disabled={chargeVoid.isPending}
                           onClick={async () => {
                             setChargeErr(null);
@@ -508,7 +509,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                             }
                           }}
                         >
-                          {t('billing.void')}
+                          {t('billing.voidCharge')}
                         </button>
                       )}
                     </td>
@@ -519,15 +520,15 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
           </div>
         )}
         <form className="inline-form glass-inset" onSubmit={addCharge}>
-          <div className="field" style={{ minWidth: '9rem' }}>
-            <label className="label">{t('billing.student')}</label>
+          <label className="field" style={{ minWidth: '9rem' }}>
+            <span className="label">{t('billing.student')}</span>
             <select className="input glass-inset" value={charge.studentId} onChange={(e) => setCharge({ ...charge, studentId: e.target.value })}>
               <option value="">{t('billing.pickStudent')}</option>
               {feeGroups.map(([id, g]) => <option key={id} value={id}>{g.name}</option>)}
             </select>
-          </div>
-          <div className="field" style={{ minWidth: '9rem' }}>
-            <label className="label">{t('billing.item')}</label>
+          </label>
+          <label className="field" style={{ minWidth: '9rem' }}>
+            <span className="label">{t('billing.item')}</span>
             <select
               className="input glass-inset"
               value={charge.chargeItemId}
@@ -539,11 +540,11 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
               <option value="">{t('billing.customCharge')}</option>
               {(items.data ?? []).map((i) => <option key={i.id} value={i.id}>{i.name} · {money(i.defaultAmountCents)}</option>)}
             </select>
-          </div>
+          </label>
           {!charge.chargeItemId && (
-            <div className="field"><label className="label">{t('billing.chargeLabel')}</label><input className="input glass-inset" value={charge.label} onChange={(e) => setCharge({ ...charge, label: e.target.value })} maxLength={120} /></div>
+            <label className="field"><span className="label">{t('billing.chargeLabel')}</span><input className="input glass-inset" value={charge.label} onChange={(e) => setCharge({ ...charge, label: e.target.value })} maxLength={120} /></label>
           )}
-          <div className="field" style={{ flex: '0 1 8rem' }}><label className="label">{t('billing.amount')}</label><input type="number" step="0.01" className="input glass-inset" value={charge.amount} onChange={(e) => setCharge({ ...charge, amount: e.target.value })} /></div>
+          <label className="field" style={{ flex: '0 1 8rem' }}><span className="label">{t('billing.amount')}</span><input type="number" step="0.01" className="input glass-inset" value={charge.amount} onChange={(e) => setCharge({ ...charge, amount: e.target.value })} /></label>
           {/*
             WHEN it becomes payable (0.51.0-dev.10). "Bill it now" is the default and the common case: a
             book fee added in the middle of August used to wait for somebody to generate August's tuition,
@@ -554,8 +555,8 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
             amount switches to the month picker and says why, rather than offering a choice the server
             would quietly override.
           */}
-          <div className="field" style={{ flex: '0 1 12rem' }}>
-            <label className="label">{t('billing.chargeWhen')}</label>
+          <label className="field" style={{ flex: '0 1 12rem' }}>
+            <span className="label">{t('billing.chargeWhen')}</span>
             <select
               className="input glass-inset"
               value={isCredit ? 'period' : charge.bill}
@@ -565,14 +566,14 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
               <option value="now">{t('billing.chargeWhen_now')}</option>
               <option value="period">{t('billing.chargeWhen_period')}</option>
             </select>
-          </div>
+          </label>
           {/* The same month picker as the invoice form two clicks away, not a box wanting `2026-07`
               (components/InvoiceGenFields). Blank still means "the next invoice generated". Only asked
               for when it is what will actually be used. */}
           {(charge.bill === 'period' || isCredit) && (
             <PeriodMonthSelect id={`chg-${familyId}-period`} value={charge.periodKey} onChange={(v) => setCharge({ ...charge, periodKey: v })} />
           )}
-          <div className="field"><label className="label">{t('billing.memo')}</label><input className="input glass-inset" value={charge.note} onChange={(e) => setCharge({ ...charge, note: e.target.value })} maxLength={200} /></div>
+          <label className="field"><span className="label">{t('billing.memo')}</span><input className="input glass-inset" value={charge.note} onChange={(e) => setCharge({ ...charge, note: e.target.value })} maxLength={200} /></label>
           <button type="submit" className="btn btn--primary" disabled={chargeAdd.isPending}>{t('billing.addCharge')}</button>
           {/* What the chosen option will actually do, then the standing caveat about credits and voiding.
               Said per choice rather than as one paragraph covering both: the old single hint described the
@@ -611,7 +612,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                         <a className="btn btn--ghost btn--sm" href={withBase(`/invoices/${i.id}`)} target="_blank" rel="noopener noreferrer" title={t('billing.printInvoiceHint')}>
                           <Printer size={14} /> {t('billing.printInvoice')}
                         </a>
-                        {i.status !== 'void' && i.paidCents === 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { if (!window.confirm(t('billing.confirmVoidInvoice', { label: i.label, amount: money(i.totalCents) }))) return; await voidInv.mutateAsync({ id: i.id }); await refresh(); }}>{t('billing.void')}</button>}
+                        {i.status !== 'void' && i.paidCents === 0 && <button type="button" className="btn btn--ghost btn--sm is-danger" onClick={async () => { if (!window.confirm(t('billing.confirmVoidInvoice', { label: i.label, amount: money(i.totalCents) }))) return; await voidInv.mutateAsync({ id: i.id }); await refresh(); }}>{t('billing.voidInvoice')}</button>}
                       </td>
                     </tr>
                     {/* The lines of that bill. Shown for every invoice with more than one, because a
@@ -649,7 +650,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
       <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.recordPayment')}</h2></div>
         <form className="inline-form glass-inset" onSubmit={doPay} style={{ marginBlockStart: 0 }}>
-          <div className="field" style={{ flex: '1 1 11rem' }}><label className="label">{t('billing.forStudent')}</label>
+          <label className="field" style={{ flex: '1 1 11rem' }}><span className="label">{t('billing.forStudent')}</span>
             <select className="input glass-inset" value={payment.studentId} onChange={(e) => setPayment({ ...payment, studentId: e.target.value })} required>
               <option value="">{t('billing.chooseStudent')}</option>
               {(billing.data?.students ?? []).map((s) => (
@@ -658,15 +659,15 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                 </option>
               ))}
             </select>
-          </div>
-          <div className="field" style={{ flex: '0 1 8rem' }}><label className="label">{t('billing.amount')}</label><input type="number" step="0.01" min="0" className="input glass-inset" value={payment.amount} onChange={(e) => setPayment({ ...payment, amount: e.target.value })} /></div>
-          <div className="field" style={{ flex: '0 1 8rem' }}><label className="label">{t('billing.channel')}</label>
+          </label>
+          <label className="field" style={{ flex: '0 1 8rem' }}><span className="label">{t('billing.amount')}</span><input type="number" step="0.01" min="0" className="input glass-inset" value={payment.amount} onChange={(e) => setPayment({ ...payment, amount: e.target.value })} /></label>
+          <label className="field" style={{ flex: '0 1 8rem' }}><span className="label">{t('billing.channel')}</span>
             <select className="input glass-inset" value={payment.channel} onChange={(e) => setPayment({ ...payment, channel: e.target.value as ManualChannel })}>
               {MANUAL_CHANNELS.map((c) => <option key={c} value={c}>{t(`billing.ch_${c}`)}</option>)}
             </select>
-          </div>
-          <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('billing.date')}</label><input type="date" className="input glass-inset" value={payDate} onChange={(e) => setPayment({ ...payment, occurredAt: e.target.value })} /></div>
-          <div className="field"><label className="label">{t('billing.memo')}</label><input className="input glass-inset" value={payment.memo} onChange={(e) => setPayment({ ...payment, memo: e.target.value })} /></div>
+          </label>
+          <label className="field" style={{ flex: '0 1 10rem' }}><span className="label">{t('billing.date')}</span><input type="date" className="input glass-inset" value={payDate} onChange={(e) => setPayment({ ...payment, occurredAt: e.target.value })} /></label>
+          <label className="field"><span className="label">{t('billing.memo')}</span><input className="input glass-inset" value={payment.memo} onChange={(e) => setPayment({ ...payment, memo: e.target.value })} /></label>
           <button type="submit" className="btn btn--primary" disabled={pay.isPending || !payment.studentId || !parseCents(payment.amount) || !payDate}>{t('billing.record')}</button>
           <p className="hint">{t('billing.recordHint')}</p>
         </form>
@@ -723,7 +724,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                         server refuses it either way; this stops the office being offered it. */}
                     <td className="actions">{p.amountCents > 0 && !p.reversalOf && (p.byCard
                       ? <span className="hint">{t('billing.reverseCard')}</span>
-                      : <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { if (!window.confirm(t('billing.confirmReverse') + (billing.data?.autopay?.enabled ? `\n\n${t('billing.confirmReverseAutopay')}` : ''))) return; await reverse.mutateAsync({ paymentId: p.id }); await refresh(); }}>{t('billing.reverse')}</button>)}</td>
+                      : <button type="button" className="btn btn--ghost btn--sm is-danger" onClick={async () => { if (!window.confirm(t('billing.confirmReverse', { amount: money(p.amountCents), name: nameOf(p.studentId) }) + (billing.data?.autopay?.enabled ? `\n\n${t('billing.confirmReverseAutopay')}` : ''))) return; await reverse.mutateAsync({ paymentId: p.id }); await refresh(); }}>{t('billing.reverse')}</button>)}</td>
                   </tr>
                 ))}
               </tbody>

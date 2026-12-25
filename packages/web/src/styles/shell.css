@@ -404,6 +404,8 @@ html[data-scrolling] .status-dot::after {
 .btn--danger {
   color: var(--color-on-danger);
 }
+/* A row's quiet button for something hard to undo: Refund, Cancel bill, Remove. */
+.btn--ghost.is-danger { color: var(--color-danger-ink); }
 
 /* ── The wallpaper is as tall as the page ─────────────────────────────────────
  *

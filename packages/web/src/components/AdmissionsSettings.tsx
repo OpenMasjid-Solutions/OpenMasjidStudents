@@ -220,7 +220,7 @@ function FormWording() {
         <button type="button" className="btn btn--primary" disabled={save.busy || !dirty} onClick={() => void persist({ boxes: Object.entries(wording).map(([key, text]) => ({ key: key as TextKey, text })) })}>
           {t('common.save')}
         </button>
-        <button type="button" className="btn btn--ghost" disabled={save.busy} onClick={() => void persist({ reset: true })}>
+        <button type="button" className="btn btn--ghost" disabled={save.busy} onClick={() => window.confirm(t('settings.resetWordingConfirm')) && void persist({ reset: true })}>
           {t('settings.resetWording')}
         </button>
       </div>

@@ -233,7 +233,7 @@ export function InquiryDetail({ id }: { id: string }) {
           {link && (
             <>
               <div className="inline-form" style={{ alignItems: 'center', marginBlockStart: '0.7rem' }}>
-                <input className="input glass-inset" readOnly value={link.url || link.token} style={{ flex: '2 1 20rem' }} />
+                <input className="input glass-inset" readOnly aria-label={t('admissions.formSend')} value={link.url || link.token} style={{ flex: '2 1 20rem' }} />
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => void navigator.clipboard?.writeText(link.url || link.token)}>
                   <Copy size={13} /> {t('common.copy')}
                 </button>

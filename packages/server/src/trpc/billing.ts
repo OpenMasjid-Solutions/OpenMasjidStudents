@@ -648,7 +648,7 @@ export const billingRouter = router({
     if (inv.status === 'void') return { ok: true as const };
     // A voided invoice drops out of the invoiced total, but its payments stay counted — voiding a
     // paid bill would understate the family balance. Reverse the payment first (§9: reversals only).
-    if (invoicePaid(db, input.id) !== 0) throw new TRPCError({ code: 'CONFLICT', message: 'Reverse the payments on this invoice before voiding it.' });
+    if (invoicePaid(db, input.id) !== 0) throw new TRPCError({ code: 'CONFLICT', message: 'Reverse the payments on this bill before canceling it.' });
     let released = 0;
     db.transaction((tx) => {
       tx.update(invoices).set({ status: 'void', updatedAt: now() }).where(eq(invoices.id, input.id)).run();
@@ -1443,7 +1443,7 @@ export const billingRouter = router({
       if (msg === 'not_refundable_carry_in') {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'That is a balance carried forward from before you started using this app, not a payment taken here — there is nothing to send back. To correct it, re-run the go-live step.',
+          message: 'That is a balance carried forward from before you started using this app, not a payment taken here — there is nothing to send back. If the figure was wrong, add a one-time charge on the student’s billing record, or a negative one to take money off.',
         });
       }
       // CONFLICT is this one case only: the screen reads it and asks whether it was already refunded there.

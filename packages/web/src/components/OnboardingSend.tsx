@@ -163,34 +163,34 @@ export function OnboardingSend({ studentIds, familyLabel }: Props) {
 
             {scope === 'course' && (
               <div className="inline-form glass-inset">
-                <div className="field" style={{ flex: '1 1 16rem' }}>
-                  <label className="label">{t('mass.course')}</label>
+                <label className="field" style={{ flex: '1 1 16rem' }}>
+                  <span className="label">{t('mass.course')}</span>
                   <select className="input glass-inset" value={courseId} onChange={(e) => { setCourseId(e.target.value); setConfirming(false); }}>
                     <option value="">{t('mass.pickCourse')}</option>
                     {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
-                </div>
+                </label>
               </div>
             )}
 
             {scope === 'class' && (
               <div className="inline-form glass-inset">
-                <div className="field" style={{ flex: '1 1 16rem' }}>
-                  <label className="label">{t('mass.class')}</label>
+                <label className="field" style={{ flex: '1 1 16rem' }}>
+                  <span className="label">{t('mass.class')}</span>
                   <select className="input glass-inset" value={classId} onChange={(e) => { setClassId(e.target.value); setConfirming(false); }}>
                     <option value="">{t('mass.pickClass')}</option>
                     {allClasses.map((k) => <option key={k.id} value={k.id}>{k.label} ({k.studentCount})</option>)}
                   </select>
-                </div>
+                </label>
               </div>
             )}
 
             {scope === 'students' && (
               <div className="glass-inset" style={{ padding: '0.7rem 0.8rem', marginBlockStart: '0.6rem' }}>
-                <div className="field" style={{ marginBlockEnd: '0.5rem' }}>
-                  <label className="label">{t('students.search')}</label>
+                <label className="field" style={{ marginBlockEnd: '0.5rem' }}>
+                  <span className="label">{t('students.search')}</span>
                   <input className="input glass-inset" value={q} onChange={(e) => setQ(e.target.value)} />
-                </div>
+                </label>
                 {/* Said before the list, not after: an office ticking one name should know the rest of that
                     household comes with it BEFORE they wonder why three boxes lit up. */}
                 <p className="hint" style={{ marginBlockStart: 0 }}>{t('onboarding.siblingNote')}</p>

@@ -78,6 +78,8 @@ export function SiblingSuggestions({ onDone, doneLabel }: { onDone?: () => void;
   async function link(groupKey: string) {
     const ids = [...(ticked[groupKey] ?? [])];
     if (ids.length < 2) return;
+    const names = groups.find((g) => g.key === groupKey)?.students.filter((s) => ids.includes(s.id)).map((s) => s.fullName).join(', ') ?? '';
+    if (!window.confirm(t('siblings.confirmLink', { count: ids.length, names }))) return;
     setErr(null);
     try {
       const r = await linkGroup.mutateAsync({ studentIds: ids });

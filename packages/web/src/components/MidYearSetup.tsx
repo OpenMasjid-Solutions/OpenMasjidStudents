@@ -23,6 +23,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { monthLabel } from '../lib/months';
 import { formatMoney, parseCents } from '../lib/money';
 
 type Row = { paidThrough: string; amount: string; kind: 'owes' | 'ahead' };
@@ -39,13 +40,6 @@ type Row = { paidThrough: string; amount: string; kind: 'owes' | 'ahead' };
  * ever reaches a place that compares period keys. See MidYearRow in billing/carryIn.ts.
  */
 const PAID_NOTHING = '__nothing__';
-
-/** A `YYYY-MM` key rendered the way an office reads it. */
-function monthLabel(periodKey: string): string {
-  const [y, m] = periodKey.split('-').map(Number);
-  if (!y || !m) return periodKey;
-  return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`;
-}
 
 export function MidYearSetup({ currency }: { currency: string }) {
   const { t } = useTranslation();
@@ -146,21 +140,21 @@ export function MidYearSetup({ currency }: { currency: string }) {
         <div className="inline-form glass-inset" style={{ marginBlockStart: 0 }}>
           {years.data && years.data.length > 0 && (
             <div className="field" style={{ flex: '0 1 14rem' }}>
-              <label className="label">{t('year.schoolYear')}</label>
+              <span className="label">{t('year.schoolYear')}</span>
               <span className="input glass-inset" style={{ display: 'flex', alignItems: 'center' }}>{years.data.find((y) => y.isCurrent)?.label ?? years.data[0].label}</span>
             </div>
           )}
-          <div className="field" style={{ flex: '0 1 12rem' }}>
-            <label className="label">{t('midyear.goLive')}</label>
+          <label className="field" style={{ flex: '0 1 12rem' }}>
+            <span className="label">{t('midyear.goLive')}</span>
             <select className="input glass-inset" value={goLivePeriod} onChange={(e) => setGoLive(e.target.value)}>
               {monthOptions.length === 0 && <option value={goLivePeriod}>{monthLabel(goLivePeriod)}</option>}
               {monthOptions.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
             </select>
-          </div>
-          <div className="field">
-            <label className="label">{t('midyear.memo')}</label>
+          </label>
+          <label className="field">
+            <span className="label">{t('midyear.memo')}</span>
             <input className="input glass-inset" value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={200} placeholder={t('midyear.memoHint')} />
-          </div>
+          </label>
         </div>
       </section>
 
@@ -173,8 +167,8 @@ export function MidYearSetup({ currency }: { currency: string }) {
         ) : (
           <>
             <div className="inline-form glass-inset" style={{ marginBlockStart: 0 }}>
-              <div className="field" style={{ flex: '0 1 16rem' }}>
-                <label className="label">{t('midyear.setAll')}</label>
+              <label className="field" style={{ flex: '0 1 16rem' }}>
+                <span className="label">{t('midyear.setAll')}</span>
                 <select className="input glass-inset" value="" onChange={(e) => { if (e.target.value) setAllPaidThrough(e.target.value); }}>
                   <option value="">{t('midyear.setAllPick')}</option>
                   {/* Offered here too: a madrasah that collected nothing all year and is adopting the
@@ -182,7 +176,7 @@ export function MidYearSetup({ currency }: { currency: string }) {
                   <option value={PAID_NOTHING}>{t('midyear.paidNothing')}</option>
                   {monthOptions.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
                 </select>
-              </div>
+              </label>
               {/* Beside the bulk control, not above the table: set most of the roster in one go, then
                   search out the handful that differ. */}
               <div className="field" style={{ flex: '1 1 12rem' }}>

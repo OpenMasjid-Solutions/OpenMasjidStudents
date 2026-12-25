@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { Wallet, Users2, Pencil, CalendarClock, ArrowRight } from 'lucide-react';
 import { fadeRise } from '../../lib/motion';
 import { trpc } from '../../lib/trpc';
+import { monthLabel } from '../../lib/months';
 import { useWindows } from '../../components/Windows';
 import { FamilyBilling } from '../../components/FamilyBilling';
 import { MassApply } from '../../components/MassApply';
@@ -94,7 +95,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
   // own Generate form (components/InvoiceGenFields) — one form, two places, no drift.
   const { gen, setGen, ready: genReady } = useInvoiceGen();
   const [genMsg, setGenMsg] = useState<string | null>(null);
-  const [reconcileMsg, setReconcileMsg] = useState<string | null>(null);
+  const [reconcileMsg, setReconcileMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [item, setItem] = useState({ name: '', amount: '' });
   const [itemEdit, setItemEdit] = useState<{ id: string; name: string; amount: string } | null>(null);
   const [chargeErr, setChargeErr] = useState<string | null>(null);
@@ -205,11 +206,13 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
   async function runGenerate(e: FormEvent) {
     e.preventDefault();
     if (!gen.periodKey || !gen.label.trim()) return;
+    if (!window.confirm(t('billing.confirmGenerate', { period: monthLabel(gen.periodKey) }))) return;
+    setGenMsg(null);
     // The TEMPLATE goes to the server, which resolves the tags from the period key it is filing the
     // invoice under — so the label and the month cannot disagree, and the wording is remembered for next
     // month and for the nightly job (billing/period.ts resolveInvoiceLabel).
     const r = await genPeriod.mutateAsync({ periodKey: gen.periodKey, labelTemplate: gen.label.trim(), dueDate: gen.dueDate || undefined });
-    setGenMsg(t('billing.generatedN', { n: r.created }));
+    setGenMsg(r.created ? t('billing.generatedN', { count: r.created }) : t('billing.generatedNone'));
     await utils.billing.invoiceLabelConfig.invalidate();
     setGen({ ...gen, dueDate: '' });
   }
@@ -250,7 +253,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
   async function runAutoNow() {
     setAutoMsg(null);
     const r = await runAuto.mutateAsync();
-    setAutoMsg(r.ran ? t('billing.autoRan', { period: r.periodKey, n: r.created ?? 0 }) : t(`billing.autoWhy_${r.reason ?? 'disabled'}`));
+    setAutoMsg(r.ran ? t('billing.autoRan', { period: monthLabel(r.periodKey ?? ''), count: r.created ?? 0 }) : t(`billing.autoWhy_${r.reason ?? 'disabled'}`));
     await Promise.all([utils.billing.autoInvoiceGet.invalidate()]);
   }
 
@@ -282,7 +285,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
   }
   async function runReconcile() {
     const r = await reconcileNow.mutateAsync();
-    setReconcileMsg(r.ok ? t('billing.reconcileDone', { scanned: r.scanned, recorded: r.recorded }) : t('billing.reconcileUnavailable'));
+    setReconcileMsg({ ok: r.ok, text: r.ok ? t('billing.reconcileDone', { count: r.recorded }) : t('billing.reconcileUnavailable') });
     await utils.billing.reconcileStatus.invalidate();
   }
 
@@ -330,20 +333,20 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
           <div style={{ flex: '1 1 15rem', minWidth: '13rem' }}>
             <StudentPicker students={roster.data ?? []} value={payment.studentId} onChange={pickStudent} label={t('billing.forStudent')} placeholder={t('billing.findStudent')} />
           </div>
-          <div className="field" style={{ flex: '0 1 8rem' }}><label className="label">{t('billing.amount')}</label>
+          <label className="field" style={{ flex: '0 1 8rem' }}><span className="label">{t('billing.amount')}</span>
             <input type="number" step="0.01" min="0" className="input glass-inset" value={payment.amount} onChange={(e) => setPayment({ ...payment, amount: e.target.value })} />
-          </div>
-          <div className="field" style={{ flex: '0 1 8rem' }}><label className="label">{t('billing.channel')}</label>
+          </label>
+          <label className="field" style={{ flex: '0 1 8rem' }}><span className="label">{t('billing.channel')}</span>
             <select className="input glass-inset" value={payment.channel} onChange={(e) => setPayment({ ...payment, channel: e.target.value as ManualChannel })}>
               {MANUAL_CHANNELS.map((c) => <option key={c} value={c}>{t(`billing.ch_${c}`)}</option>)}
             </select>
-          </div>
-          <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('billing.date')}</label>
+          </label>
+          <label className="field" style={{ flex: '0 1 10rem' }}><span className="label">{t('billing.date')}</span>
             <input type="date" className="input glass-inset" value={payDate} onChange={(e) => setPayment({ ...payment, occurredAt: e.target.value })} />
-          </div>
-          <div className="field" style={{ flex: '1 1 8rem' }}><label className="label">{t('billing.memo')}</label>
+          </label>
+          <label className="field" style={{ flex: '1 1 8rem' }}><span className="label">{t('billing.memo')}</span>
             <input className="input glass-inset" value={payment.memo} onChange={(e) => setPayment({ ...payment, memo: e.target.value })} maxLength={200} />
-          </div>
+          </label>
           <button type="submit" className="btn btn--primary" disabled={pay.isPending || !payment.studentId || !parseCents(payment.amount) || !payDate}>{t('billing.record')}</button>
         </form>
 
@@ -380,7 +383,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       {/* Starting mid-year: offered until the go-live step has been run or the office has billed a
           month, since after that it is not what they need. */}
       {canManagePlans && midYear.data && !midYear.data.committedAt && (
-        <div className="notice notice--warn" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+        <div className="notice notice--warn" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBlockEnd: '1.5rem' }}>
           <CalendarClock size={16} />
           <span style={{ flex: '1 1 18rem' }}>{t('midyear.banner')}</span>
           <button type="button" className="btn btn--primary btn--sm" onClick={openMidYear}>{t('midyear.open')}</button>
@@ -406,13 +409,13 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
         {planMsg && <p className="form-error">{planMsg}</p>}
         {canManagePlans && (
           <form className="inline-form glass-inset" onSubmit={addPlan}>
-            <div className="field"><label className="label">{t('billing.planName')}</label><input className="input glass-inset" value={plan.name} onChange={(e) => setPlan({ ...plan, name: e.target.value })} /></div>
-            <div className="field" style={{ flex: '0 1 7rem' }}><label className="label">{t('billing.amount')}</label><input type="number" step="0.01" min="0" className="input glass-inset" value={plan.amount} onChange={(e) => setPlan({ ...plan, amount: e.target.value })} /></div>
-            <div className="field" style={{ flex: '0 1 9rem' }}><label className="label">{t('billing.cadence')}</label>
+            <label className="field"><span className="label">{t('billing.planName')}</span><input className="input glass-inset" value={plan.name} onChange={(e) => setPlan({ ...plan, name: e.target.value })} /></label>
+            <label className="field" style={{ flex: '0 1 7rem' }}><span className="label">{t('billing.amount')}</span><input type="number" step="0.01" min="0" className="input glass-inset" value={plan.amount} onChange={(e) => setPlan({ ...plan, amount: e.target.value })} /></label>
+            <label className="field" style={{ flex: '0 1 9rem' }}><span className="label">{t('billing.cadence')}</span>
               <select className="input glass-inset" value={plan.cadence} onChange={(e) => setPlan({ ...plan, cadence: e.target.value })}>
                 {['monthly', 'per_term', 'one_time'].map((c) => <option key={c} value={c}>{t(`billing.cad_${c}`)}</option>)}
               </select>
-            </div>
+            </label>
             <button type="submit" className="btn btn--primary" disabled={planCreate.isPending}>{t('billing.addPlan')}</button>
             {/* Say it here, while the cadence is being chosen — not after a term's money has failed to
                 appear. Nothing in this app can raise a per-term invoice yet: the generator supports it,
@@ -443,16 +446,16 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
         )}
         {itemEdit && (
           <form className="inline-form glass-inset" onSubmit={saveItem}>
-            <div className="field"><label className="label">{t('billing.itemName')}</label><input className="input glass-inset" value={itemEdit.name} onChange={(e) => setItemEdit({ ...itemEdit, name: e.target.value })} autoFocus /></div>
-            <div className="field" style={{ flex: '0 1 8rem' }}><label className="label">{t('billing.amount')}</label><input type="number" step="0.01" className="input glass-inset" value={itemEdit.amount} onChange={(e) => setItemEdit({ ...itemEdit, amount: e.target.value })} /></div>
+            <label className="field"><span className="label">{t('billing.itemName')}</span><input className="input glass-inset" value={itemEdit.name} onChange={(e) => setItemEdit({ ...itemEdit, name: e.target.value })} autoFocus /></label>
+            <label className="field" style={{ flex: '0 1 8rem' }}><span className="label">{t('billing.amount')}</span><input type="number" step="0.01" className="input glass-inset" value={itemEdit.amount} onChange={(e) => setItemEdit({ ...itemEdit, amount: e.target.value })} /></label>
             <button type="submit" className="btn btn--primary" disabled={itemUpdate.isPending}>{t('common.save')}</button>
             <button type="button" className="btn btn--ghost" onClick={() => setItemEdit(null)}>{t('common.cancel')}</button>
             <p className="hint">{t('billing.itemEditHint')}</p>
           </form>
         )}
         <form className="inline-form glass-inset" onSubmit={addItem}>
-          <div className="field"><label className="label">{t('billing.itemName')}</label><input className="input glass-inset" value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} placeholder={t('billing.itemPlaceholder')} /></div>
-          <div className="field" style={{ flex: '0 1 8rem' }}><label className="label">{t('billing.amount')}</label><input type="number" step="0.01" className="input glass-inset" value={item.amount} onChange={(e) => setItem({ ...item, amount: e.target.value })} /></div>
+          <label className="field"><span className="label">{t('billing.itemName')}</span><input className="input glass-inset" value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} placeholder={t('billing.itemPlaceholder')} /></label>
+          <label className="field" style={{ flex: '0 1 8rem' }}><span className="label">{t('billing.amount')}</span><input type="number" step="0.01" className="input glass-inset" value={item.amount} onChange={(e) => setItem({ ...item, amount: e.target.value })} /></label>
           <button type="submit" className="btn btn--primary" disabled={itemCreate.isPending}>{t('billing.addItem')}</button>
         </form>
       </section>
@@ -482,11 +485,11 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
                     <td>{c.fullName}</td>
                     <td>{c.label}{c.note && <span className="muted"> · {c.note}</span>}</td>
                     <td className={c.amountCents < 0 ? 'merit-total is-pos' : ''}>{money(c.amountCents)}</td>
-                    <td>{c.periodKey ?? '—'}</td>
+                    <td>{c.periodKey ? monthLabel(c.periodKey) : '—'}</td>
                     <td><span className={`chip ${c.status === 'invoiced' ? 'is-accent' : c.status === 'void' ? 'is-muted' : ''}`}>{t(`billing.cs_${c.status}`)}</span></td>
                     <td className="actions">
                       {c.status === 'pending' && (
-                        <button type="button" className="btn btn--ghost btn--sm" disabled={chargeVoid.isPending} onClick={() => doChargeVoid(c.id, c.label, c.amountCents)}>{t('billing.void')}</button>
+                        <button type="button" className="btn btn--ghost btn--sm is-danger" disabled={chargeVoid.isPending} onClick={() => doChargeVoid(c.id, c.label, c.amountCents)}>{t('billing.voidCharge')}</button>
                       )}
                     </td>
                   </tr>
@@ -502,7 +505,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.generateInvoices')}</h2></div>
         <p className="muted" style={{ fontSize: '0.88rem', marginBlockEnd: '0.6rem' }}>{t('billing.generateHint')}</p>
-        {genMsg && <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>{genMsg}</div>}
+        {genMsg && <div className="notice notice--ok" role="status" style={{ marginBlockEnd: '0.6rem' }}>{genMsg}</div>}
         {/* Automatic generation — off until an admin turns it on, since it starts billing every
             family on its own. "Run now" uses the very same code path as the nightly job. */}
         {auto.data && (
@@ -512,19 +515,19 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
               <span className="label" style={{ margin: 0 }}>{t('billing.autoOn')}</span>
             </label>
             <div className="inline-form" style={{ marginBlockStart: '0.5rem' }}>
-              <div className="field" style={{ flex: '0 1 8rem' }}>
-                <label className="label">{t('billing.autoDay')}</label>
+              <label className="field" style={{ flex: '0 1 8rem' }}>
+                <span className="label">{t('billing.autoDay')}</span>
                 <input type="number" min={1} max={31} className="input glass-inset" value={String(auto.data.day)} onChange={(e) => void saveAuto({ day: Number(e.target.value) })} />
-              </div>
-              <div className="field" style={{ flex: '0 1 8rem' }}>
-                <label className="label">{t('billing.autoDueDay')}</label>
+              </label>
+              <label className="field" style={{ flex: '0 1 8rem' }}>
+                <span className="label">{t('billing.autoDueDay')}</span>
                 <input type="number" min={1} max={31} className="input glass-inset" value={auto.data.dueDay === null ? '' : String(auto.data.dueDay)} onChange={(e) => void saveAuto({ dueDay: e.target.value ? Number(e.target.value) : null })} />
-              </div>
+              </label>
               <button type="button" className="btn btn--ghost" disabled={runAuto.isPending} onClick={runAutoNow}>{runAuto.isPending ? t('billing.autoRunning') : t('billing.autoRunNow')}</button>
             </div>
             <p className="hint">{t('billing.autoHint')}</p>
             {auto.data.enabled && auto.data.needsYear.length > 0 && <div className="notice notice--warn" style={{ marginBlockStart: '0.5rem' }}>{t('billing.autoNeedsYear', { schools: auto.data.needsYear.join(', ') })}</div>}
-            {auto.data.lastPeriodKey && <p className="hint">{t('billing.autoLast', { period: auto.data.lastPeriodKey })}</p>}
+            {auto.data.lastPeriodKey && <p className="hint">{t('billing.autoLast', { period: monthLabel(auto.data.lastPeriodKey) })}</p>}
             {autoMsg && <div className="notice" style={{ marginBlockStart: '0.5rem' }}>{autoMsg}</div>}
           </div>
         )}
@@ -542,7 +545,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.paymentsSync')}</h2></div>
         <p className="muted" style={{ fontSize: '0.88rem', marginBlockEnd: '0.6rem' }}>{t('billing.reconcileHint')}</p>
-        {reconcileMsg && <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>{reconcileMsg}</div>}
+        {reconcileMsg && <div className={`notice ${reconcileMsg.ok ? 'notice--ok' : 'notice--warn'}`} role="status" style={{ marginBlockEnd: '0.6rem' }}>{reconcileMsg.text}</div>}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn--primary" disabled={reconcileNow.isPending} onClick={runReconcile}>
             {reconcileNow.isPending ? t('billing.reconciling') : t('billing.reconcileNow')}

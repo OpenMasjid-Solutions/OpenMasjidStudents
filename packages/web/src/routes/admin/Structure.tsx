@@ -463,7 +463,7 @@ export function Structure({ tabs }: { tabs: ReactNode }) {
                         <Pencil size={13} /> {t('common.edit')}
                       </button>
                       {!y.isCurrent && y.status === 'active' && (
-                        <button type="button" className="btn btn--ghost btn--sm" disabled={yearSetCurrent.isPending} onClick={() => void run(() => yearSetCurrent.mutateAsync({ id: y.id }), undefined).then(refreshYears)}>
+                        <button type="button" className="btn btn--ghost btn--sm" disabled={yearSetCurrent.isPending} onClick={() => { if (!window.confirm(t('structure.confirmMakeCurrent', { name: y.label }))) return; void run(() => yearSetCurrent.mutateAsync({ id: y.id }), undefined).then(refreshYears); }}>
                           {t('structure.makeCurrent')}
                         </button>
                       )}
@@ -482,26 +482,26 @@ export function Structure({ tabs }: { tabs: ReactNode }) {
 
         {yearEdit && (
           <form className="inline-form glass-inset" onSubmit={saveYear}>
-            <div className="field" style={{ minWidth: '12rem' }}>
-              <label className="label">{t('structure.yearName')}</label>
+            <label className="field" style={{ minWidth: '12rem' }}>
+              <span className="label">{t('structure.yearName')}</span>
               <input className="input glass-inset" value={yearEdit.label} onChange={(e) => setYearEdit({ ...yearEdit, label: e.target.value })} autoFocus />
-            </div>
-            <div className="field">
-              <label className="label">{t('structure.startsIn')}</label>
+            </label>
+            <label className="field">
+              <span className="label">{t('structure.startsIn')}</span>
               <input className="input glass-inset" type="number" min={2000} max={2200} style={{ width: '7rem' }} value={yearEdit.startYear} onChange={(e) => setYearEdit({ ...yearEdit, startYear: e.target.value })} />
-            </div>
-            <div className="field">
-              <label className="label">{t('structure.from')}</label>
+            </label>
+            <label className="field">
+              <span className="label">{t('structure.from')}</span>
               <select className="input glass-inset" value={yearEdit.startMonth} onChange={(e) => setYearEdit({ ...yearEdit, startMonth: e.target.value })}>
                 {MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}
               </select>
-            </div>
-            <div className="field">
-              <label className="label">{t('structure.to')}</label>
+            </label>
+            <label className="field">
+              <span className="label">{t('structure.to')}</span>
               <select className="input glass-inset" value={yearEdit.endMonth} onChange={(e) => setYearEdit({ ...yearEdit, endMonth: e.target.value })}>
                 {MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}
               </select>
-            </div>
+            </label>
             {/* What this year charges a family to join, and to come back (§4a Phase 2). Blank means
                 nothing, which is what most madāris charge — so these are the one pair of boxes on
                 this form where empty is a real answer rather than an unfinished one. The fee is
@@ -587,18 +587,18 @@ export function Structure({ tabs }: { tabs: ReactNode }) {
 
             {termEdit && (
               <form className="inline-form glass-inset" onSubmit={saveTerm}>
-                <div className="field"><label className="label">{t('structure.termName')}</label><input className="input glass-inset" value={termEdit.name} onChange={(e) => setTermEdit({ ...termEdit, name: e.target.value })} autoFocus /></div>
-                <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('structure.termStart')}</label><input type="date" className="input glass-inset" value={termEdit.startDate} onChange={(e) => setTermEdit({ ...termEdit, startDate: e.target.value })} /></div>
-                <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('structure.termEnd')}</label><input type="date" className="input glass-inset" value={termEdit.endDate} onChange={(e) => setTermEdit({ ...termEdit, endDate: e.target.value })} /></div>
+                <label className="field"><span className="label">{t('structure.termName')}</span><input className="input glass-inset" value={termEdit.name} onChange={(e) => setTermEdit({ ...termEdit, name: e.target.value })} autoFocus /></label>
+                <label className="field" style={{ flex: '0 1 10rem' }}><span className="label">{t('structure.termStart')}</span><input type="date" className="input glass-inset" value={termEdit.startDate} onChange={(e) => setTermEdit({ ...termEdit, startDate: e.target.value })} /></label>
+                <label className="field" style={{ flex: '0 1 10rem' }}><span className="label">{t('structure.termEnd')}</span><input type="date" className="input glass-inset" value={termEdit.endDate} onChange={(e) => setTermEdit({ ...termEdit, endDate: e.target.value })} /></label>
                 <button type="submit" className="btn btn--primary" disabled={termUpdate.isPending}>{t('common.save')}</button>
                 <button type="button" className="btn btn--ghost" onClick={() => setTermEdit(null)}>{t('common.cancel')}</button>
               </form>
             )}
 
             <form className="inline-form glass-inset" onSubmit={addTerm}>
-              <div className="field"><label className="label">{t('structure.termName')}</label><input className="input glass-inset" value={newTerm.name} onChange={(e) => setNewTerm({ ...newTerm, name: e.target.value })} placeholder={t('structure.termPlaceholder')} /></div>
-              <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('structure.termStart')}</label><input type="date" className="input glass-inset" value={newTerm.startDate} onChange={(e) => setNewTerm({ ...newTerm, startDate: e.target.value })} /></div>
-              <div className="field" style={{ flex: '0 1 10rem' }}><label className="label">{t('structure.termEnd')}</label><input type="date" className="input glass-inset" value={newTerm.endDate} onChange={(e) => setNewTerm({ ...newTerm, endDate: e.target.value })} /></div>
+              <label className="field"><span className="label">{t('structure.termName')}</span><input className="input glass-inset" value={newTerm.name} onChange={(e) => setNewTerm({ ...newTerm, name: e.target.value })} placeholder={t('structure.termPlaceholder')} /></label>
+              <label className="field" style={{ flex: '0 1 10rem' }}><span className="label">{t('structure.termStart')}</span><input type="date" className="input glass-inset" value={newTerm.startDate} onChange={(e) => setNewTerm({ ...newTerm, startDate: e.target.value })} /></label>
+              <label className="field" style={{ flex: '0 1 10rem' }}><span className="label">{t('structure.termEnd')}</span><input type="date" className="input glass-inset" value={newTerm.endDate} onChange={(e) => setNewTerm({ ...newTerm, endDate: e.target.value })} /></label>
               <button type="submit" className="btn btn--primary" disabled={termCreate.isPending || !newTerm.name.trim()}>{t('structure.addTerm')}</button>
             </form>
           </>
@@ -614,10 +614,10 @@ export function Structure({ tabs }: { tabs: ReactNode }) {
 
         {rename && (
           <form className="inline-form glass-inset" onSubmit={saveRename}>
-            <div className="field" style={{ minWidth: '12rem' }}>
-              <label className="label">{rename.kind === 'course' ? t('structure.courseName') : t('structure.className')}</label>
+            <label className="field" style={{ minWidth: '12rem' }}>
+              <span className="label">{rename.kind === 'course' ? t('structure.courseName') : t('structure.className')}</span>
               <input className="input glass-inset" value={rename.name} onChange={(e) => setRename({ ...rename, name: e.target.value })} autoFocus />
-            </div>
+            </label>
             <button type="submit" className="btn btn--primary" disabled={courseUpdate.isPending || classUpdate.isPending}>{t('common.save')}</button>
             <button type="button" className="btn btn--ghost" onClick={() => setRename(null)}>{t('common.cancel')}</button>
           </form>
@@ -673,10 +673,10 @@ export function Structure({ tabs }: { tabs: ReactNode }) {
                     void addClass(c.id);
                   }}
                 >
-                  <div className="field" style={{ minWidth: '10rem' }}>
-                    <label className="label">{t('structure.className')}</label>
+                  <label className="field" style={{ minWidth: '10rem' }}>
+                    <span className="label">{t('structure.className')}</span>
                     <input className="input glass-inset" value={newClass[c.id] ?? ''} onChange={(e) => setNewClass((m) => ({ ...m, [c.id]: e.target.value }))} placeholder={t('structure.classPlaceholder')} />
-                  </div>
+                  </label>
                   <button type="submit" className="btn btn--ghost" disabled={classCreate.isPending || !(newClass[c.id] ?? '').trim()}>
                     <Plus size={14} /> {t('structure.addClass')}
                   </button>
@@ -687,10 +687,10 @@ export function Structure({ tabs }: { tabs: ReactNode }) {
         )}
 
         <form className="inline-form glass-inset" onSubmit={addCourse}>
-          <div className="field" style={{ minWidth: '12rem' }}>
-            <label className="label">{t('structure.courseName')}</label>
+          <label className="field" style={{ minWidth: '12rem' }}>
+            <span className="label">{t('structure.courseName')}</span>
             <input className="input glass-inset" value={newCourse} onChange={(e) => setNewCourse(e.target.value)} placeholder={t('structure.coursePlaceholder')} />
-          </div>
+          </label>
           <button type="submit" className="btn btn--primary" disabled={courseCreate.isPending || !newCourse.trim()}>{t('structure.addCourse')}</button>
         </form>
       </section>

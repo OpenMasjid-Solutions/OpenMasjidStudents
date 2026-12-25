@@ -21,6 +21,7 @@ import { installScrollIdle } from './lib/scrollIdle';
 import { trpc, trpcClient, queryClient } from './lib/trpc';
 import { registerServiceWorker } from './lib/registerSW';
 import { App } from './App';
+import { ErrorToast } from './components/ErrorToast';
 
 // Apply saved theme/accent/wallpaper before first paint, then adopt any OpenMasjidOS appearance
 // hand-off (the #omos fragment on a dashboard "Open") so the app opens on-theme.
@@ -44,6 +45,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
         <App />
+        <ErrorToast />
       </QueryClientProvider>
     </trpc.Provider>
   </React.StrictMode>,

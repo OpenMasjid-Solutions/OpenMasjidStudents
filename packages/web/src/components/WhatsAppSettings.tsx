@@ -497,7 +497,7 @@ function MessageWording() {
             </button>
             {dirty && <button type="button" className="btn btn--ghost" onClick={() => setDraft({})}>{t('common.cancel')}</button>}
             <span className="spacer" />
-            <button type="button" className="btn btn--ghost" onClick={() => void persist([], true)} disabled={saver.busy}>
+            <button type="button" className="btn btn--ghost" onClick={() => window.confirm(t('settings.resetWordingConfirm')) && void persist([], true)} disabled={saver.busy}>
               {t('settings.resetWording')}
             </button>
           </div>

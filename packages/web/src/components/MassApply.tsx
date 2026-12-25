@@ -159,28 +159,28 @@ export function MassApply({ currency }: { currency: string }) {
 
         {mode === 'fee' ? (
           <div className="inline-form glass-inset">
-            <div className="field" style={{ minWidth: '12rem' }}>
-              <label className="label">{t('mass.feePlan')}</label>
+            <label className="field" style={{ minWidth: '12rem' }}>
+              <span className="label">{t('mass.feePlan')}</span>
               <select className="input glass-inset" value={feePlanId} onChange={(e) => setFeePlanId(e.target.value)}>
                 <option value="">{t('mass.pickPlan')}</option>
                 {(plans.data ?? []).map((p) => (
                   <option key={p.id} value={p.id}>{p.name} · {money(p.amountCents)} · {t(`billing.cad_${p.cadence}`)}</option>
                 ))}
               </select>
-            </div>
-            <div className="field" style={{ flex: '0 1 9rem' }}>
-              <label className="label">{t('mass.overrideAmount')}</label>
+            </label>
+            <label className="field" style={{ flex: '0 1 9rem' }}>
+              <span className="label">{t('mass.overrideAmount')}</span>
               <input type="number" step="0.01" min="0" className="input glass-inset" value={feeOverride} onChange={(e) => setFeeOverride(e.target.value)} placeholder={t('mass.planAmount')} />
-            </div>
-            <div className="field">
-              <label className="label">{t('mass.note')}</label>
+            </label>
+            <label className="field">
+              <span className="label">{t('mass.note')}</span>
               <input className="input glass-inset" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
-            </div>
+            </label>
           </div>
         ) : (
           <div className="inline-form glass-inset">
-            <div className="field" style={{ minWidth: '11rem' }}>
-              <label className="label">{t('mass.item')}</label>
+            <label className="field" style={{ minWidth: '11rem' }}>
+              <span className="label">{t('mass.item')}</span>
               <select
                 className="input glass-inset"
                 value={chargeItemId}
@@ -197,22 +197,22 @@ export function MassApply({ currency }: { currency: string }) {
                   <option key={i.id} value={i.id}>{i.name} · {money(i.defaultAmountCents)}</option>
                 ))}
               </select>
-            </div>
+            </label>
             {!chargeItemId && (
-              <div className="field" style={{ minWidth: '10rem' }}>
-                <label className="label">{t('mass.chargeLabel')}</label>
+              <label className="field" style={{ minWidth: '10rem' }}>
+                <span className="label">{t('mass.chargeLabel')}</span>
                 <input className="input glass-inset" value={chargeLabel} onChange={(e) => setChargeLabel(e.target.value)} maxLength={120} />
-              </div>
+              </label>
             )}
-            <div className="field" style={{ flex: '0 1 9rem' }}>
-              <label className="label">{t('mass.amount')}</label>
+            <label className="field" style={{ flex: '0 1 9rem' }}>
+              <span className="label">{t('mass.amount')}</span>
               <input type="number" step="0.01" className="input glass-inset" value={chargeAmount} onChange={(e) => setChargeAmount(e.target.value)} />
-            </div>
+            </label>
             {/* WHEN it becomes payable (0.51.0-dev.10). Default "now" — each child gets a one-line bill
                 due today, instead of the charge waiting on a month nobody has generated. A CREDIT has to
                 reduce a bill, so it is held to a period and the select says so. */}
-            <div className="field" style={{ flex: '0 1 12rem' }}>
-              <label className="label">{t('billing.chargeWhen')}</label>
+            <label className="field" style={{ flex: '0 1 12rem' }}>
+              <span className="label">{t('billing.chargeWhen')}</span>
               <select
                 className="input glass-inset"
                 value={massIsCredit ? 'period' : bill}
@@ -222,14 +222,14 @@ export function MassApply({ currency }: { currency: string }) {
                 <option value="now">{t('billing.chargeWhen_now')}</option>
                 <option value="period">{t('billing.chargeWhen_period')}</option>
               </select>
-            </div>
+            </label>
             {/* The same month picker as everywhere else a month is asked for, not a box wanting a
                 storage key (components/InvoiceGenFields). Blank = the next invoice generated. */}
             {(bill === 'period' || massIsCredit) && <PeriodMonthSelect id="mass-period" value={periodKey} onChange={setPeriodKey} />}
-            <div className="field">
-              <label className="label">{t('mass.note')}</label>
+            <label className="field">
+              <span className="label">{t('mass.note')}</span>
               <input className="input glass-inset" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
-            </div>
+            </label>
             <p className="hint">
               {massIsCredit ? t('mass.negativeHint') : bill === 'now' ? t('billing.chargeWhenNowHint') : t('mass.periodHint')}
             </p>
@@ -255,26 +255,26 @@ export function MassApply({ currency }: { currency: string }) {
 
         {targetKind === 'course' && (
           <div className="inline-form glass-inset">
-            <div className="field" style={{ minWidth: '12rem' }}>
-              <label className="label">{t('mass.course')}</label>
+            <label className="field" style={{ minWidth: '12rem' }}>
+              <span className="label">{t('mass.course')}</span>
               <select className="input glass-inset" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
                 <option value="">{t('mass.pickCourse')}</option>
                 {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
-            </div>
+            </label>
             {courses.length === 0 && <p className="hint">{t('mass.noStructure')}</p>}
           </div>
         )}
 
         {targetKind === 'class' && (
           <div className="inline-form glass-inset">
-            <div className="field" style={{ minWidth: '14rem' }}>
-              <label className="label">{t('mass.class')}</label>
+            <label className="field" style={{ minWidth: '14rem' }}>
+              <span className="label">{t('mass.class')}</span>
               <select className="input glass-inset" value={classId} onChange={(e) => setClassId(e.target.value)}>
                 <option value="">{t('mass.pickClass')}</option>
                 {allClasses.map((k) => <option key={k.id} value={k.id}>{k.label} · {t('mass.nStudents', { count: k.studentCount })}</option>)}
               </select>
-            </div>
+            </label>
             {allClasses.length === 0 && <p className="hint">{t('mass.noStructure')}</p>}
           </div>
         )}
@@ -282,10 +282,10 @@ export function MassApply({ currency }: { currency: string }) {
         {targetKind === 'students' && (
           <>
             <div className="inline-form glass-inset" style={{ alignItems: 'end' }}>
-              <div className="field" style={{ flex: 1, minWidth: '11rem' }}>
-                <label className="label">{t('students.search')}</label>
+              <label className="field" style={{ flex: 1, minWidth: '11rem' }}>
+                <span className="label">{t('students.search')}</span>
                 <input className="input glass-inset" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('students.searchPlaceholder')} />
-              </div>
+              </label>
               <button type="button" className="btn btn--ghost" onClick={() => setPicked(new Set(students.map((s) => s.id)))}>{t('mass.selectAllShown')}</button>
               <button type="button" className="btn btn--ghost" onClick={() => setPicked(new Set())}>{t('mass.clearSelection')}</button>
             </div>

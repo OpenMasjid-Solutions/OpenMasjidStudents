@@ -13,6 +13,7 @@ import { ChevronDown, ChevronUp, CreditCard, Landmark, Trash2, Wallet } from 'lu
 import { trpc } from '../../lib/trpc';
 import { describeMethod, formatExpiry, methodTitle } from '../../lib/paymentMethod';
 import { formatMoney } from '../../lib/money';
+import { stripeTheme } from '../../lib/stripeTheme';
 
 /**
  * The Autopay & cards TAB (0.44.0): every household this parent is linked to, each with its own cards
@@ -131,7 +132,7 @@ export function PayMethods({ familyId }: { familyId: string }) {
                   </button>
                 </span>
               )}
-              <button type="button" className="btn btn--ghost btn--sm" aria-label={t('common.remove')} onClick={async () => { if (!window.confirm(t('family.removeCardConfirm'))) return; await removeCard.mutateAsync({ familyId, paymentMethodId: c.id }); await refresh(); }}><Trash2 size={15} /></button>
+              <button type="button" className="btn btn--ghost btn--sm is-danger" aria-label={`${t('common.remove')} ${methodTitle(d, t('family.savedMethod'))}`} onClick={async () => { if (!window.confirm(t(enabled && cards.length === 1 ? 'family.removeCardConfirmLast' : 'family.removeCardConfirm', { method: methodTitle(d, t('family.savedMethod')) }))) return; await removeCard.mutateAsync({ familyId, paymentMethodId: c.id }); await refresh(); }}><Trash2 size={15} /></button>
             </div>
           );
         })
@@ -146,7 +147,7 @@ export function PayMethods({ familyId }: { familyId: string }) {
 
       {adding ? (
         <div className="glass-inset" style={{ padding: '0.75rem', borderRadius: '12px', marginBlockStart: '0.5rem' }}>
-          <Elements stripe={adding.stripe} options={{ clientSecret: adding.clientSecret, appearance: { theme: 'night' } }}>
+          <Elements stripe={adding.stripe} options={{ clientSecret: adding.clientSecret, appearance: { theme: stripeTheme() } }}>
             <CardSetupForm
               onSaved={async (pmId, pending) => {
                 await saveCard.mutateAsync({ familyId, paymentMethodId: pmId });
@@ -227,7 +228,7 @@ export function PayMethods({ familyId }: { familyId: string }) {
   );
 }
 
-function CardSetupForm({ onSaved, onCancel }: { onSaved: (pmId: string, pending: boolean) => void; onCancel: () => void }) {
+function CardSetupForm({ onSaved, onCancel }: { onSaved: (pmId: string, pending: boolean) => Promise<void>; onCancel: () => void }) {
   const { t } = useTranslation();
   const stripe = useStripe();
   const elements = useElements();
@@ -252,10 +253,16 @@ function CardSetupForm({ onSaved, onCancel }: { onSaved: (pmId: string, pending:
     // A bank account verified by micro-deposits comes back NOT yet succeeded: it is a real payment method
     // and worth showing, but it cannot be charged until the parent confirms the two small amounts their
     // bank receives. Saying so is the difference between "it's there" and "it will work".
-    onSaved(
-      typeof setupIntent.payment_method === 'string' ? setupIntent.payment_method : setupIntent.payment_method.id,
-      setupIntent.status !== 'succeeded',
-    );
+    try {
+      await onSaved(
+        typeof setupIntent.payment_method === 'string' ? setupIntent.payment_method : setupIntent.payment_method.id,
+        setupIntent.status !== 'succeeded',
+      );
+    } catch {
+      // Stripe has the card and we do not: without this the form stayed on "saving" for good.
+      setError(t('family.saveCardFailed'));
+      setStatus('error');
+    }
   }
 
   return (

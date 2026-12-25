@@ -553,7 +553,7 @@ describe('refunds and disputes made in Stripe', () => {
     const told = await check();
     expect(ledger.familyBalance(familyId).owedCents).toBe(0);
     expect(told).toHaveLength(1);
-    expect(told[0].text).toMatch(/\$50\.00.*one-off charge/);
+    expect(told[0].text).toMatch(/\$50\.00.*one-time charge/);
     expect(await check()).toHaveLength(0);
   });
 

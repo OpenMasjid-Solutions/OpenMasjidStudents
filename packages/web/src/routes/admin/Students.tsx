@@ -18,6 +18,7 @@ import { ageFromDob } from '../../lib/age';
 import { parseCents } from '../../lib/money';
 import { cn } from '../../lib/cn';
 import { trpc } from '../../lib/trpc';
+import { monthLabel } from '../../lib/months';
 import { ConsentCheck } from '../../components/ConsentCheck';
 import { withBase } from '../../lib/base';
 import { useWindows } from '../../components/Windows';
@@ -124,7 +125,7 @@ export function Students({ readOnly = false }: { readOnly?: boolean }) {
       !r.billed
         ? null
         : r.billed.created
-          ? t('students.billedFrom', { count: r.billed.created, from: r.billed.periods[0] })
+          ? t('students.billedFrom', { count: r.billed.created, from: monthLabel(r.billed.periods[0]) })
           : t(`students.billedNone_${r.billed.reason ?? 'nothing_to_bill'}`),
     );
     // The month is kept, like the plan and the class: a madrasah entering a group of children who all

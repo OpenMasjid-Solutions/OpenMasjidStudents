@@ -13,6 +13,8 @@ import type { TFunction } from 'i18next';
 import { IdCard, Pencil, Printer, Send, Trash2, Wallet } from 'lucide-react';
 import { OsText } from '../../components/OsLink';
 import { trpc } from '../../lib/trpc';
+import { cn } from '../../lib/cn';
+import { monthLabel } from '../../lib/months';
 import { withBase } from '../../lib/base';
 import { formatUsPhone, telHref } from '../../lib/phone';
 import { formatMoney, parseCents } from '../../lib/money';
@@ -195,6 +197,8 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
   async function submitAddSibling(e: FormEvent) {
     e.preventDefault();
     if (!siblingId) return;
+    const joining = studentOptions.data?.find((s) => s.id === siblingId)?.fullName ?? '';
+    if (!window.confirm(t('directory.confirmMerge', { name: joining }))) return;
     setLinkErr('');
     try {
       await addSibling.mutateAsync({ familyId, studentId: siblingId });
@@ -247,7 +251,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
       !r.billed
         ? null
         : r.billed.created
-          ? t('students.billedFrom', { count: r.billed.created, from: r.billed.periods[0] })
+          ? t('students.billedFrom', { count: r.billed.created, from: monthLabel(r.billed.periods[0]) })
           : t(`students.billedNone_${r.billed.reason ?? 'nothing_to_bill'}`),
     );
     setStu({ fullName: '', dob: '', feePlanId: '', billFromPeriod: stu.billFromPeriod, firstMonth: '' });
@@ -503,11 +507,11 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
                       </button>
                       {!readOnly && (
                         <>
-                          <button type="button" className="btn btn--ghost btn--sm" onClick={() => toggleWithdraw(s.id, s.status, s.fullName)} disabled={updateStudent.isPending}>{s.status === 'active' ? t('directory.withdraw') : t('directory.reinstate')}</button>
+                          <button type="button" className={cn('btn btn--ghost btn--sm', s.status === 'active' && 'is-danger')} onClick={() => toggleWithdraw(s.id, s.status, s.fullName)} disabled={updateStudent.isPending}>{s.status === 'active' ? t('directory.withdraw') : t('directory.reinstate')}</button>
                           {/* Delete is for a mistake — a duplicate or a child who never enrolled. A student
                               who has been billed is part of the invoice history and can only be withdrawn,
                               so ask the server first and say why rather than offering a button that fails. */}
-                          <button type="button" className="btn btn--ghost btn--sm" onClick={() => askDelete(s.id, s.fullName)}>{t('common.delete')}</button>
+                          <button type="button" className="btn btn--ghost btn--sm is-danger" onClick={() => askDelete(s.id, s.fullName)}>{t('common.delete')}</button>
                           {students.length > 1 && (
                             <button type="button" className="btn btn--ghost btn--sm" onClick={() => unlink(s.id, s.fullName)} disabled={unlinkSiblings.isPending}>
                               {t('directory.unlinkSibling')}
@@ -579,10 +583,10 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
         )}
         {showStudent && (
           <form className="inline-form glass-inset" onSubmit={submitStudent}>
-            <div className="field" style={{ flex: '2 1 14rem' }}><label className="label">{t('directory.fullName')}</label><input className="input glass-inset" value={stu.fullName} onChange={(e) => setStu({ ...stu, fullName: e.target.value })} autoFocus /></div>
-            <div className="field"><label className="label">{t('directory.dob')}</label><input type="date" className="input glass-inset" value={stu.dob} onChange={(e) => setStu({ ...stu, dob: e.target.value })} /></div>
-            <div className="field">
-              <label className="label">{t('directory.feePlan')}</label>
+            <label className="field" style={{ flex: '2 1 14rem' }}><span className="label">{t('directory.fullName')}</span><input className="input glass-inset" value={stu.fullName} onChange={(e) => setStu({ ...stu, fullName: e.target.value })} autoFocus /></label>
+            <label className="field"><span className="label">{t('directory.dob')}</span><input type="date" className="input glass-inset" value={stu.dob} onChange={(e) => setStu({ ...stu, dob: e.target.value })} /></label>
+            <label className="field">
+              <span className="label">{t('directory.feePlan')}</span>
               <select className="input glass-inset" value={stu.feePlanId} onChange={(e) => setStu({ ...stu, feePlanId: e.target.value })} required>
                 <option value="">—</option>
                 {(feePlans.data ?? []).map((p) => (
@@ -590,7 +594,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
                 ))}
               </select>
               <p className="hint">{feePlans.data && feePlans.data.length === 0 ? t('directory.noFeePlans') : t('directory.feePlanHint')}</p>
-            </div>
+            </label>
             {/* Joining part-way through the year (0.48.0) — the same choice the Students tab offers, so a
                 child added into an existing household is treated no differently from one starting a new.
                 Always rendered, for the reason set out on the Students tab: an empty month list is an
@@ -711,7 +715,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
                     <button type="button" className="btn btn--ghost btn--sm" onClick={() => setGuardianEdit({ id: g.guardianId, name: g.name, phone: formatUsPhone(g.phone), email: g.email ?? '', relation: g.relation ?? '', phoneCountry: g.phoneCountry ?? '' })}>
                       <Pencil size={13} /> {t('common.edit')}
                     </button>
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => void askRemoveGuardian(g.guardianId, g.name)} disabled={removeGuardian.isPending}>
+                    <button type="button" className="btn btn--ghost btn--sm is-danger" onClick={() => void askRemoveGuardian(g.guardianId, g.name)} disabled={removeGuardian.isPending}>
                       <Trash2 size={13} /> {t('common.delete')}
                     </button>
                     {/* Only where WhatsApp is actually configured — the same `countries` condition the
@@ -743,7 +747,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
                 {mailNote[g.guardianId] && <p className="hint" style={{ flexBasis: '100%', margin: '0.25rem 0 0' }}><OsText>{mailNote[g.guardianId]}</OsText></p>}
                 {inviteLinks[g.guardianId] && (
                   <div style={{ flexBasis: '100%', display: 'flex', gap: '0.4rem', alignItems: 'center', marginBlockStart: '0.4rem' }}>
-                    <input className="input glass-inset" readOnly value={inviteLinks[g.guardianId]} style={{ flex: 1, fontSize: '0.82rem' }} onFocus={(e) => e.currentTarget.select()} />
+                    <input className="input glass-inset" readOnly aria-label={t('directory.inviteToPortal')} value={inviteLinks[g.guardianId]} style={{ flex: 1, fontSize: '0.82rem' }} onFocus={(e) => e.currentTarget.select()} />
                     <button type="button" className="btn btn--primary btn--sm" onClick={() => navigator.clipboard?.writeText(inviteLinks[g.guardianId])}>{t('common.copy')}</button>
                   </div>
                 )}
@@ -755,9 +759,9 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
         )}
         {guardianEdit && (
           <form className="inline-form glass-inset" onSubmit={saveGuardian}>
-            <div className="field"><label className="label">{t('directory.name')}</label><input className="input glass-inset" value={guardianEdit.name} onChange={(e) => setGuardianEdit({ ...guardianEdit, name: e.target.value })} autoFocus /></div>
-            <div className="field">
-              <label className="label">{t('directory.relation')}</label>
+            <label className="field"><span className="label">{t('directory.name')}</span><input className="input glass-inset" value={guardianEdit.name} onChange={(e) => setGuardianEdit({ ...guardianEdit, name: e.target.value })} autoFocus /></label>
+            <label className="field">
+              <span className="label">{t('directory.relation')}</span>
               <select className="input glass-inset" value={guardianEdit.relation} onChange={(e) => setGuardianEdit({ ...guardianEdit, relation: e.target.value })}>
                 <option value="">—</option>
                 {/* Free text from before the dropdown ("Uncle") is offered as itself, so opening the
@@ -767,18 +771,18 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
                 )}
                 {RELATIONS.map((r) => <option key={r} value={r}>{t(`relation.${r}`)}</option>)}
               </select>
-            </div>
-            <div className="field"><label className="label">{t('directory.phone')}</label><input className="input glass-inset" type="tel" inputMode="tel" autoComplete="tel" value={guardianEdit.phone} onChange={(e) => setGuardianEdit({ ...guardianEdit, phone: formatUsPhone(e.target.value) })} /></div>
+            </label>
+            <label className="field"><span className="label">{t('directory.phone')}</span><input className="input glass-inset" type="tel" inputMode="tel" autoComplete="tel" value={guardianEdit.phone} onChange={(e) => setGuardianEdit({ ...guardianEdit, phone: formatUsPhone(e.target.value) })} /></label>
             {countries.length > 1 && (
-              <div className="field" style={{ flex: '0 1 7rem' }}>
-                <label className="label">{t('settings.waCountry')}</label>
+              <label className="field" style={{ flex: '0 1 7rem' }}>
+                <span className="label">{t('settings.waCountry')}</span>
                 <select className="input glass-inset" value={guardianEdit.phoneCountry} onChange={(e) => setGuardianEdit({ ...guardianEdit, phoneCountry: e.target.value })}>
                   <option value="">{t('settings.waCountryDefault', { code: waCfg.data!.defaultCountry })}</option>
                   {countries.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
-              </div>
+              </label>
             )}
-            <div className="field"><label className="label">{t('directory.email')}</label><input className="input glass-inset" type="email" value={guardianEdit.email} onChange={(e) => setGuardianEdit({ ...guardianEdit, email: e.target.value })} /></div>
+            <label className="field"><span className="label">{t('directory.email')}</span><input className="input glass-inset" type="email" value={guardianEdit.email} onChange={(e) => setGuardianEdit({ ...guardianEdit, email: e.target.value })} /></label>
             <button type="submit" className="btn btn--primary" disabled={updateGuardian.isPending}>{t('common.save')}</button>
             <button type="button" className="btn btn--ghost" onClick={() => setGuardianEdit(null)}>{t('common.cancel')}</button>
             <p className="hint">{t('directory.guardianEditHint')}</p>
@@ -786,25 +790,25 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
         )}
         {showGuardian && (
           <form className="inline-form glass-inset" onSubmit={submitGuardian}>
-            <div className="field"><label className="label">{t('directory.name')}</label><input className="input glass-inset" value={grd.name} onChange={(e) => setGrd({ ...grd, name: e.target.value })} autoFocus /></div>
-            <div className="field">
-              <label className="label">{t('directory.relation')}</label>
+            <label className="field"><span className="label">{t('directory.name')}</span><input className="input glass-inset" value={grd.name} onChange={(e) => setGrd({ ...grd, name: e.target.value })} autoFocus /></label>
+            <label className="field">
+              <span className="label">{t('directory.relation')}</span>
               <select className="input glass-inset" value={grd.relation} onChange={(e) => setGrd({ ...grd, relation: e.target.value })}>
                 <option value="">—</option>
                 {RELATIONS.map((r) => <option key={r} value={r}>{t(`relation.${r}`)}</option>)}
               </select>
-            </div>
-            <div className="field"><label className="label">{t('directory.phone')}</label><input className="input glass-inset" type="tel" inputMode="tel" autoComplete="tel" value={grd.phone} onChange={(e) => setGrd({ ...grd, phone: formatUsPhone(e.target.value) })} /></div>
+            </label>
+            <label className="field"><span className="label">{t('directory.phone')}</span><input className="input glass-inset" type="tel" inputMode="tel" autoComplete="tel" value={grd.phone} onChange={(e) => setGrd({ ...grd, phone: formatUsPhone(e.target.value) })} /></label>
             {countries.length > 1 && (
-              <div className="field" style={{ flex: '0 1 7rem' }}>
-                <label className="label">{t('settings.waCountry')}</label>
+              <label className="field" style={{ flex: '0 1 7rem' }}>
+                <span className="label">{t('settings.waCountry')}</span>
                 <select className="input glass-inset" value={grd.phoneCountry} onChange={(e) => setGrd({ ...grd, phoneCountry: e.target.value })}>
                   <option value="">{t('settings.waCountryDefault', { code: waCfg.data!.defaultCountry })}</option>
                   {countries.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
-              </div>
+              </label>
             )}
-            <div className="field"><label className="label">{t('directory.email')}</label><input className="input glass-inset" value={grd.email} onChange={(e) => setGrd({ ...grd, email: e.target.value })} /></div>
+            <label className="field"><span className="label">{t('directory.email')}</span><input className="input glass-inset" value={grd.email} onChange={(e) => setGrd({ ...grd, email: e.target.value })} /></label>
             {/* No "emergency contact" tick here any more: there is a whole Emergency contacts section
                 directly below, and two ways to say the same thing meant an office ticking the box then
                 wondering why nobody appeared in that list. Guardians flagged before 0.42.0 still show
@@ -832,7 +836,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
                 {c.phone && <a className="muted" href={telHref(c.phone)}>· {formatUsPhone(c.phone)}</a>}
                 <span className="spacer" style={{ marginInlineStart: 'auto' }} />
                 {!readOnly && (
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => void askRemoveContact(c.id, c.name)} disabled={removeContact.isPending}>
+                  <button type="button" className="btn btn--ghost btn--sm is-danger" onClick={() => void askRemoveContact(c.id, c.name)} disabled={removeContact.isPending}>
                     <Trash2 size={13} /> {t('common.delete')}
                   </button>
                 )}
@@ -842,11 +846,11 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
         )}
         {showEC && (
           <form className="inline-form glass-inset" onSubmit={submitEC}>
-            <div className="field"><label className="label">{t('directory.name')}</label><input className="input glass-inset" value={ec.name} onChange={(e) => setEc({ ...ec, name: e.target.value })} autoFocus /></div>
+            <label className="field"><span className="label">{t('directory.name')}</span><input className="input glass-inset" value={ec.name} onChange={(e) => setEc({ ...ec, name: e.target.value })} autoFocus /></label>
             {/* Free text here, unlike a guardian: "neighbour", "aunt two doors down" is the useful
                 answer for whoever the office would actually ring, not one of four. */}
-            <div className="field"><label className="label">{t('directory.relation')}</label><input className="input glass-inset" value={ec.relation} onChange={(e) => setEc({ ...ec, relation: e.target.value })} placeholder={t('directory.relationPlaceholder')} /></div>
-            <div className="field"><label className="label">{t('directory.phone')}</label><input className="input glass-inset" type="tel" inputMode="tel" autoComplete="tel" value={ec.phone} onChange={(e) => setEc({ ...ec, phone: formatUsPhone(e.target.value) })} /></div>
+            <label className="field"><span className="label">{t('directory.relation')}</span><input className="input glass-inset" value={ec.relation} onChange={(e) => setEc({ ...ec, relation: e.target.value })} placeholder={t('directory.relationPlaceholder')} /></label>
+            <label className="field"><span className="label">{t('directory.phone')}</span><input className="input glass-inset" type="tel" inputMode="tel" autoComplete="tel" value={ec.phone} onChange={(e) => setEc({ ...ec, phone: formatUsPhone(e.target.value) })} /></label>
             <button type="submit" className="btn btn--primary" disabled={addEC.isPending}>{t('common.save')}</button>
           </form>
         )}

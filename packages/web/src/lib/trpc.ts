@@ -10,6 +10,8 @@ import type { inferRouterOutputs } from '@trpc/server';
 import { QueryClient } from '@tanstack/react-query';
 import type { AppRouter } from '@openmasjid/students-server';
 import { withBase } from './base';
+import i18n from './i18n';
+import { offlineLink } from './offlineLink';
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -17,11 +19,15 @@ export const trpc = createTRPCReact<AppRouter>();
 export type RouterOutputs = inferRouterOutputs<AppRouter>;
 
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: { refetchOnWindowFocus: false },
+    // Offline, the default holds a save back in silence and sends it whenever the network returns. Fail it now, and say so.
+    mutations: { networkMode: 'always' },
+  },
 });
 
 // Same-origin in production; Vite proxies /trpc → the server (:8080) in dev. withBase keeps the
 // tunnel prefix (e.g. /students/trpc) when the OS serves us behind its Cloudflare tunnel.
 export const trpcClient = trpc.createClient({
-  links: [httpBatchLink({ url: withBase('/trpc') })],
+  links: [offlineLink(() => i18n.t('status.noAnswer')), httpBatchLink({ url: withBase('/trpc') })],
 });

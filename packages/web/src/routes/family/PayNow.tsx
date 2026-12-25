@@ -13,13 +13,14 @@
  * settled — not whichever bill happens to be oldest. With nothing ticked this behaves exactly as before:
  * one amount against the household balance.
  */
-import { useMemo, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { useTranslation } from 'react-i18next';
 import { trpc } from '../../lib/trpc';
 import { formatMoney, parseCents } from '../../lib/money';
 import { payOutcome } from '../../lib/payOutcome';
+import { stripeTheme } from '../../lib/stripeTheme';
 
 export interface ChosenLine {
   itemId: string;
@@ -32,7 +33,10 @@ export function PayNow({ familyId, owedCents, currency, onPaid, chosen = [] }: {
   const create = trpc.portal.createPayment.useMutation();
   const inProgress = trpc.portal.paymentInProgress.useQuery({ familyId });
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState((Math.max(owedCents, 100) / 100).toFixed(2));
+  const amountId = useId();
+  /** Null until the parent types, so the box follows the balance down after a payment. */
+  const [typed, setAmount] = useState<string | null>(null);
+  const amount = typed ?? (Math.max(owedCents, 100) / 100).toFixed(2);
   const [error, setError] = useState('');
   const [intent, setIntent] = useState<{ clientSecret: string; stripe: Promise<Stripe | null>; lines: ChosenLine[] } | null>(null);
 
@@ -78,7 +82,7 @@ export function PayNow({ familyId, owedCents, currency, onPaid, chosen = [] }: {
   if (intent) {
     return (
       <div style={{ marginBlockStart: '0.75rem' }}>
-        <Elements stripe={intent.stripe} options={{ clientSecret: intent.clientSecret, appearance: { theme: 'night' } }}>
+        <Elements stripe={intent.stripe} options={{ clientSecret: intent.clientSecret, appearance: { theme: stripeTheme() } }}>
           <PayForm familyId={familyId} onPaid={onPaid} lines={intent.lines} />
         </Elements>
       </div>
@@ -117,8 +121,8 @@ export function PayNow({ familyId, owedCents, currency, onPaid, chosen = [] }: {
         </>
       ) : (
         <>
-          <label className="label">{t('family.payAmount', { currency: currency.toUpperCase() })}</label>
-          <input className="input glass-inset" type="number" step="0.01" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
+          <label className="label" htmlFor={amountId}>{t('family.payAmount', { currency: currency.toUpperCase() })}</label>
+          <input id={amountId} className="input glass-inset" type="number" step="0.01" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
           {payingAhead && <p className="hint">{t('family.payAheadHint')}</p>}
         </>
       )}

@@ -148,7 +148,7 @@ export function Refunds() {
               ) : (
                 <button
                   type="button"
-                  className="btn btn--ghost btn--sm"
+                  className="btn btn--ghost btn--sm is-danger"
                   // A card refund needs Stripe. Off rather than offered-then-refused, and the row says why.
                   disabled={busy !== null || (r.route === 'stripe' && !cardRefundsReady)}
                   title={r.route === 'stripe' && !cardRefundsReady ? t('refund.cardsPaused') : undefined}

@@ -162,7 +162,10 @@ function SchoolName() {
           type="button"
           className="btn btn--primary"
           disabled={save.busy || !draft || !eff.schoolName.trim()}
-          onClick={() => void apply({ schoolName: eff.schoolName.trim(), currency: eff.currency as 'usd' | 'cad' | 'gbp' | 'eur' }, t('settings.saved')).then((ok) => ok && setDraft(null))}
+          onClick={() => {
+            if (eff.currency !== data.currency && !window.confirm(t('settings.currencyConfirm', { from: data.currency.toUpperCase(), to: eff.currency.toUpperCase() }))) return;
+            void apply({ schoolName: eff.schoolName.trim(), currency: eff.currency as 'usd' | 'cad' | 'gbp' | 'eur' }, t('settings.saved')).then((ok) => ok && setDraft(null));
+          }}
         >
           {t('common.save')}
         </button>
@@ -420,7 +423,7 @@ function WordingEditor<K extends string>({ name, title, lead, tagsHint, data, on
             busy={save.busy}
             onSave={() => void persist({ boxes: (Object.entries(draft) as [K, string][]).map(([key, text]) => ({ key, text })) })}
             onCancel={() => setDraft({})}
-            onReset={() => void persist({ reset: true })}
+            onReset={() => window.confirm(t('settings.resetWordingConfirm')) && void persist({ reset: true })}
           />
           <SaveNote note={save.note} />
           {children?.(dirty)}
@@ -639,7 +642,7 @@ function PastDue() {
           className="btn btn--ghost"
           disabled={save.busy}
           onClick={() =>
-            void save.run(async () => {
+            window.confirm(t('settings.pastDueConfirm')) && void save.run(async () => {
               const r = await runNow.mutateAsync();
               await utils.settings.pastDueGet.invalidate();
               return t('settings.pastDueRan', { emailed: r.emailed, messaged: r.messaged, overdue: r.overdue, unreachable: r.unreachable });

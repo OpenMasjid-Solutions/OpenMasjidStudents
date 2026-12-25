@@ -512,7 +512,7 @@ async function noteReturn(ret: { kind: 'refund' | 'dispute'; id: string; pi: str
     const amount = formatMoney(ret.amountCents, getCurrency());
     void alertStaff('payment-refunded', {
       title: `Part of a payment (${amount}) was ${how}`,
-      text: `${amount} of a payment for ${namesOf(rows).join(', ')} was ${how}. The app cannot record part of a payment coming back, so the bill still shows as paid. If the family owes that ${amount} again, add it as a one-off charge on the student’s billing record.`,
+      text: `${amount} of a payment for ${namesOf(rows).join(', ')} was ${how}. The app cannot record part of a payment coming back, so the bill still shows as paid. If the family owes that ${amount} again, add it as a one-time charge on the student’s billing record.`,
       publicText: `Part of a tuition payment (${amount}) was ${how}. Open the app to see what to do.`,
     });
     return false;
