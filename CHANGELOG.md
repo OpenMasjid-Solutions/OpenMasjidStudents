@@ -39,9 +39,32 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
   masjid's box through Tailscale was treated as coming from the internet, so the first admin account
   could not be created and the admin password was refused. A Tailscale device is now treated exactly
   like one on the masjid's own Wi-Fi.
+- **A parent who answers “No” to emergency medical consent is now recorded as “No”.** The admission form
+  saved every answer to that question as “Yes”. This fixes new admissions only. **If your madrasah asks
+  this question, please check the answers already saved against what each family told you.**
+- **Starting a new school year twice no longer moves children up two classes.** If the last step failed
+  and you pressed Start again, everybody moved a second time. Now only the unfinished step runs again.
+- **A new school year withdraws only the children you can see on the leavers list.** A child ticked as
+  leaving, and then given a different class, was still withdrawn.
+- **Clearing a fee or a number of days in Settings no longer saves it as zero.** An empty box goes back to
+  what was there, and a new number saves when you leave the box.
+- **Parents see the thank-you after paying for selected bills.** It used to disappear the moment the
+  payment went through, which looked as though nothing had happened.
 
 ### Also in this release
 
+- The public inquiry page asks for an email address or a phone number before it sends. Without one it
+  said “thank you” for an inquiry the madrasah never received. It and the website widget now also say so
+  when sending fails.
+- Admitting a brother or sister into a household that already exists no longer lists the same parent
+  twice.
+- Changing or resetting a password cancels any reset link still unused for that account, including when
+  an admin resets it under Staff.
+- An account on a temporary password can do nothing but choose a new one or sign out. The server enforces
+  it now, including on printed sheets, where before only the screen did.
+- A request the server cannot read, or an unexpected failure outside the main app screens, answers with a
+  plain sentence instead of the internal error text (`http/server.ts`). The Fastify `maxParamLength`
+  deprecation warning at startup is gone.
 - `security/origin.ts` `isPrivateIp` now accepts `100.64.0.0/10`, Tailscale's IPv4 range; its IPv6 range
   (`fd7a:115c:a1e0::/48`) was already inside the ULA check. That one predicate decides both whether a
   request is `lan` and whether a TCP peer's forwarded headers are trusted, so the LAN TLS proxy

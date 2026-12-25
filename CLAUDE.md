@@ -1045,7 +1045,8 @@ OpenMasjidStudents/
 │   │       ├── security/                 # origin.ts (§12.4) · rateLimit.ts
 │   │       ├── auth/                     # passwords · sessions · invites · usernames · firstRun ·
 │   │       │                             # tokens.ts (the one one-time-link token minter, §16)
-│   │       └── http/                     # basePath · manifest (the PWA manifest builder)
+│   │       └── http/                     # basePath · manifest (the PWA manifest builder) · server (limits,
+│   │       │                             #   JSON parsing, what a plain route's error says)
 │   │   └── test/                         # vitest: 92 files, 1,380+ tests, incl. the security matrix
 │   └── web/
 │       ├── src/
