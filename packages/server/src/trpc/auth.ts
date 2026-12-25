@@ -11,13 +11,13 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
-import { router, publicProcedure, protectedProcedure, adminOrFinanceProcedure, auditActor } from './trpc';
+import { router, publicProcedure, passwordChangeProcedure, adminOrFinanceProcedure, auditActor } from './trpc';
 import { db } from '../db';
 import { users, guardians, guardianUsers, guardianFamilies, students, invites, passwordResets, sessions, type Role } from '../db/schema';
 import { rid } from '../db/ids';
 import { hashPassword, verifyPassword, dummyHash, MIN_PASSWORD_LENGTH } from '../auth/passwords';
-import { createSession, destroySession, cookieOptions, COOKIE, SSO_SESSION_TTL_MS, hashToken, platformAccessToken, PLATFORM_COOKIE } from '../auth/sessions';
-import { mintToken } from '../auth/tokens';
+import { createSession, destroySession, cookieOptions, COOKIE, SSO_SESSION_TTL_MS, hashToken, platformAccessToken, PLATFORM_COOKIE, passwordChangeDue } from '../auth/sessions';
+import { mintToken, spendResetLinks } from '../auth/tokens';
 import { probePlatformSession } from '../fabric/platform';
 import { alertStaff } from '../alerts';
 import { fabricConfigured, config } from '../config';
@@ -46,11 +46,7 @@ export const authRouter = router({
     // carry the platform's word for it, so that falls through to SSO below rather than ending here.
     if (ctx.session && roleAllowedFromOrigin(ctx.session.role, ctx.origin, ctx.platformVouched)) {
       // Surface the forced-password-change flag so the UI can gate (staff temp passwords).
-      let mustChangePassword = false;
-      if (ctx.session.userId) {
-        const u = db.select({ m: users.mustChangePassword }).from(users).where(eq(users.id, ctx.session.userId)).get();
-        mustChangePassword = !!u?.m;
-      }
+      const mustChangePassword = passwordChangeDue(ctx.session);
       return {
         authenticated: true as const,
         origin: ctx.origin,
@@ -232,7 +228,7 @@ export const authRouter = router({
    * The current token is spared deliberately — revoking it would log the user out of the tab they are
    * standing in the moment they succeed, which reads as the change having failed.
    */
-  changePassword: protectedProcedure
+  changePassword: passwordChangeProcedure
     .input(z.object({ currentPassword: PASSWORD, newPassword: z.string().min(MIN_PASSWORD_LENGTH).max(200) }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.userId;
@@ -243,8 +239,10 @@ export const authRouter = router({
       }
       const passwordHash = await hashPassword(input.newPassword); // hash BEFORE the txn (no await inside)
       const keep = ctx.token ? hashToken(ctx.token) : null;
+      const ts = new Date();
       db.transaction((tx) => {
-        tx.update(users).set({ passwordHash, mustChangePassword: false, updatedAt: new Date() }).where(eq(users.id, userId)).run();
+        tx.update(users).set({ passwordHash, mustChangePassword: false, updatedAt: ts }).where(eq(users.id, userId)).run();
+        spendResetLinks(tx, userId, ts);
         // Scoped to THIS user, so nobody else is disturbed; `keep` spares the caller's own cookie.
         tx.delete(sessions)
           .where(keep ? and(eq(sessions.userId, userId), ne(sessions.tokenHash, keep)) : eq(sessions.userId, userId))
@@ -464,7 +462,7 @@ export const authRouter = router({
         const live = tx.select({ usedAt: passwordResets.usedAt }).from(passwordResets).where(eq(passwordResets.id, r.id)).get();
         if (!live || live.usedAt) return false; // re-check single-use atomically (double-submit race)
         tx.update(users).set({ passwordHash, mustChangePassword: false, updatedAt: ts }).where(eq(users.id, r.userId)).run();
-        tx.update(passwordResets).set({ usedAt: ts }).where(eq(passwordResets.id, r.id)).run();
+        spendResetLinks(tx, r.userId, ts); // this link, and any other still sitting in an inbox
         tx.delete(sessions).where(eq(sessions.userId, r.userId)).run(); // sign out everywhere (§14)
         return true;
       });

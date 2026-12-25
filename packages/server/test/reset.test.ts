@@ -82,3 +82,40 @@ describe('resetConfirm', () => {
     await expect(lan().auth.resetConfirm({ token: 'old', password: NEWPW })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 });
+
+/**
+ * A link still sitting in an inbox must not outlive the password it was sent about: somebody who changes
+ * their password because the account looks compromised has not shut anybody out if an unused link can set
+ * it again.
+ */
+describe('a changed password kills every reset link still out', () => {
+  const valid = async (token: string) => (await lan().auth.resetInfo({ token })).valid;
+
+  it('when the person changes it themselves', async () => {
+    const admin = await makeAdmin();
+    insertReset(admin.id, 'old-link');
+    const self = app.appRouter.createCaller(makeCtx({ origin: 'lan', session: { role: 'admin', source: 'local', username: 'admin', userId: admin.id } }).ctx);
+    await self.auth.changePassword({ currentPassword: STRONG, newPassword: NEWPW });
+    expect(await valid('old-link')).toBe(false);
+    await expect(lan().auth.resetConfirm({ token: 'old-link', password: 'the-attackers-choice-1' })).rejects.toThrow();
+  });
+
+  it('when it is changed through ANOTHER link', async () => {
+    const admin = await makeAdmin();
+    insertReset(admin.id, 'first');
+    insertReset(admin.id, 'second');
+    await lan().auth.resetConfirm({ token: 'second', password: NEWPW });
+    expect(await valid('first')).toBe(false);
+  });
+
+  it('when an admin resets it — and nobody else’s link is touched', async () => {
+    const admin = await makeAdmin();
+    const boss = app.appRouter.createCaller(makeCtx({ origin: 'lan', session: { role: 'admin', source: 'local', username: 'admin', userId: admin.id } }).ctx);
+    const target = await boss.staff.create({ username: 'fatima', role: 'finance', tempPassword: STRONG });
+    insertReset(target.id, 'fatimas');
+    insertReset(admin.id, 'admins');
+    await boss.staff.resetPassword({ userId: target.id, tempPassword: NEWPW });
+    expect(await valid('fatimas')).toBe(false);
+    expect(await valid('admins')).toBe(true);
+  });
+});

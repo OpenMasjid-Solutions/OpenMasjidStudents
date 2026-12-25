@@ -12,7 +12,7 @@ import { initTRPC, TRPCError } from '@trpc/server';
 import type { CreateFastifyContextOptions } from '@trpc/server/adapters/fastify';
 import { eq } from 'drizzle-orm';
 import { classifyOrigin, isHttpsRequest, roleAllowedFromOrigin, type Origin } from '../security/origin';
-import { touchSession, sessionFromRequest, cookiePathFor } from '../auth/sessions';
+import { touchSession, sessionFromRequest, cookiePathFor, passwordChangeDue } from '../auth/sessions';
 import { mountFor } from '../http/basePath';
 import { config } from '../config';
 import { db } from '../db';
@@ -66,8 +66,10 @@ export const publicProcedure = t.procedure;
 export const middleware = t.middleware;
 
 /** Build a middleware that requires a live session, an allowed role, and a permitted
- *  origin. `allowed = 'any'` means any authenticated role. */
-function requireAuth(allowed: readonly Role[] | 'any') {
+ *  origin. `allowed = 'any'` means any authenticated role. An account on a temporary password is refused
+ *  everything until it is replaced — the browser's change-password screen is not a wall — unless
+ *  `beforePasswordChange`, which only the change itself uses. */
+function requireAuth(allowed: readonly Role[] | 'any', beforePasswordChange = false) {
   return middleware(({ ctx, next }) => {
     const session = ctx.session;
     if (!session) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Please sign in.' });
@@ -85,12 +87,18 @@ function requireAuth(allowed: readonly Role[] | 'any') {
       throw new TRPCError({ code: 'FORBIDDEN', message: 'You don’t have access to that.' });
     }
 
+    if (!beforePasswordChange && passwordChangeDue(session)) {
+      throw new TRPCError({ code: 'FORBIDDEN', message: 'Please choose a new password first.' });
+    }
+
     if (ctx.token) touchSession(ctx.token);
     return next({ ctx: { ...ctx, session: session as Session, user: session } });
   });
 }
 
 export const protectedProcedure = t.procedure.use(requireAuth('any'));
+/** For `auth.changePassword` ALONE: the one thing an account on a temporary password may do. */
+export const passwordChangeProcedure = t.procedure.use(requireAuth('any', true));
 export const adminProcedure = t.procedure.use(requireAuth(['admin']));
 export const financeProcedure = t.procedure.use(requireAuth(['finance']));
 export const parentProcedure = t.procedure.use(requireAuth(['parent']));

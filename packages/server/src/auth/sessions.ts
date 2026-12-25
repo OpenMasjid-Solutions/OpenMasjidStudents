@@ -82,6 +82,12 @@ export function getSession(token: string | undefined): Session | null {
   return row;
 }
 
+/** Is this account still on a temporary password it has to replace? An SSO session has no account here. */
+export function passwordChangeDue(session: Session): boolean {
+  if (!session.userId) return false;
+  return !!db.select({ due: users.mustChangePassword }).from(users).where(eq(users.id, session.userId)).get()?.due;
+}
+
 export function touchSession(token: string): void {
   db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.tokenHash, hashToken(token))).run();
 }

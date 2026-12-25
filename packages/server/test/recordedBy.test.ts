@@ -46,11 +46,16 @@ async function scenario() {
   return { admin, familyId: fam.id, studentId: kid.id };
 }
 
+/** Their first sign-in: a new account can do nothing until it has replaced the temporary password. */
+const choosePassword = (userId: string) =>
+  caller('finance', { userId }).auth.changePassword({ currentPassword: 'temp-pass-1234', newPassword: 'a-password-of-their-own' });
+
 describe('a payment says who recorded it', () => {
   it('uses the name the account was created with, not the username', async () => {
     const { admin, familyId, studentId } = await scenario();
     // Staff accounts take a name (Staff → Name); this is what makes the column worth having.
     const bilal = await admin.staff.create({ username: 'bilal', displayName: 'Ustādh Bilāl', role: 'finance', tempPassword: 'temp-pass-1234' });
+    await choosePassword(bilal.id);
     const finance = caller('finance', { userId: bilal.id, username: 'bilal' });
 
     await finance.billing.recordManualPayment({ studentId, amountCents: 5000, channel: 'cash', occurredAt: '2026-07-03' });
@@ -70,6 +75,7 @@ describe('a payment says who recorded it', () => {
     const { admin, familyId, studentId } = await scenario();
     // No displayName passed — staff.create defaults it to the username, so that is what shows.
     const u = await admin.staff.create({ username: 'frontdesk', role: 'finance', tempPassword: 'temp-pass-1234' });
+    await choosePassword(u.id);
     await caller('finance', { userId: u.id, username: 'frontdesk' }).billing.recordManualPayment({ studentId, amountCents: 1000, channel: 'zelle', occurredAt: '2026-07-04' });
     const billing = await admin.billing.familyBilling({ familyId });
     expect(billing.payments[0].by).toBe('frontdesk');
@@ -88,6 +94,7 @@ describe('a payment says who recorded it', () => {
   it('names the person on a reversal too — a correction is somebody\'s decision', async () => {
     const { admin, familyId, studentId } = await scenario();
     const bilal = await admin.staff.create({ username: 'bilal', displayName: 'Ustādh Bilāl', role: 'finance', tempPassword: 'temp-pass-1234' });
+    await choosePassword(bilal.id);
     const finance = caller('finance', { userId: bilal.id, username: 'bilal' });
     const paid = await finance.billing.recordManualPayment({ studentId, amountCents: 5000, channel: 'cash', occurredAt: '2026-07-03' });
     await finance.billing.reversePayment({ paymentId: paid.paymentId });
@@ -100,6 +107,7 @@ describe('a payment says who recorded it', () => {
   it('the CSV export carries the same name', async () => {
     const { admin, studentId } = await scenario();
     const bilal = await admin.staff.create({ username: 'bilal', displayName: 'Ustādh Bilāl', role: 'finance', tempPassword: 'temp-pass-1234' });
+    await choosePassword(bilal.id);
     await caller('finance', { userId: bilal.id, username: 'bilal' }).billing.recordManualPayment({ studentId, amountCents: 5000, channel: 'cash', occurredAt: '2026-07-03' });
     const csv = await admin.billing.exportCsv({ dataset: 'payments' });
     expect(csv.csv).toContain('Recorded by');

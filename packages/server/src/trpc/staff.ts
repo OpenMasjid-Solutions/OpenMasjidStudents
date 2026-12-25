@@ -33,6 +33,7 @@ import { rid } from '../db/ids';
 import { hashPassword, MIN_PASSWORD_LENGTH } from '../auth/passwords';
 import { usernameTaken } from '../auth/usernames';
 import { hashToken } from '../auth/sessions';
+import { spendResetLinks } from '../auth/tokens';
 import { fabricConfigured } from '../config';
 import { audit } from '../audit';
 import { setUserSchools } from '../schools';
@@ -237,7 +238,7 @@ export const staffRouter = router({
    * password — so an existing cookie kept working for the rest of its 12-hour life. That is the wrong
    * behavior for the gesture: an admin typing a new password for somebody is acting because the old one
    * should stop working, and often because the account looks compromised. `mustChangePassword` is no
-   * substitute; it steers the honest user's browser and does not gate the API.
+   * substitute; it holds the account at the change-password screen and does not sign a stolen cookie out.
    *
    * `keep` rather than `resetConfirm`'s unconditional delete, because unlike `setRole` and `setStatus`
    * this procedure has no self guard and the UI offers it on every row including the caller's own — so a
@@ -248,8 +249,10 @@ export const staffRouter = router({
     const u = requireStaffUser(input.userId);
     const passwordHash = await hashPassword(input.tempPassword); // hash BEFORE the txn (no await inside)
     const keep = u.id === ctx.session?.userId && ctx.token ? hashToken(ctx.token) : null;
+    const ts = now();
     db.transaction((tx) => {
-      tx.update(users).set({ passwordHash, mustChangePassword: true, updatedAt: now() }).where(eq(users.id, u.id)).run();
+      tx.update(users).set({ passwordHash, mustChangePassword: true, updatedAt: ts }).where(eq(users.id, u.id)).run();
+      spendResetLinks(tx, u.id, ts);
       tx.delete(sessions)
         .where(keep ? and(eq(sessions.userId, u.id), ne(sessions.tokenHash, keep)) : eq(sessions.userId, u.id))
         .run();

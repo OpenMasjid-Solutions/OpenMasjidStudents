@@ -234,7 +234,10 @@ describe('staff school access', () => {
   /** A real user row — `user_schools` has a foreign key, and the restriction is looked up by user id. */
   async function staffUser(username: string, role: 'admin' | 'finance' = 'finance') {
     const admin = caller('admin');
-    return (await admin.staff.create({ username, role, tempPassword: 'a-long-temp-password' })).id;
+    const { id } = await admin.staff.create({ username, role, tempPassword: 'a-long-temp-password' });
+    // A new account can do nothing until it has replaced the temporary password.
+    await caller(role, id).auth.changePassword({ currentPassword: 'a-long-temp-password', newPassword: 'a-password-of-their-own' });
+    return id;
   }
 
   it('defaults to every school, so adding a second one locks nobody out', async () => {

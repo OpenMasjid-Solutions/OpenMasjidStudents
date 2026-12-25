@@ -102,6 +102,7 @@ describe('changing a role', () => {
     // the demoted user's colleague: promote them back, then try to demote the last admin from there.
     const asOther = asUser('admin', other.id);
     await caller.staff.setRole({ userId: other.id, role: 'admin' });
+    await asOther.auth.changePassword({ currentPassword: PW, newPassword: 'a-password-of-their-own' }); // a temporary one opens nothing
     await expect(asOther.staff.setRole({ userId: id, role: 'finance' })).resolves.toBeTruthy();
     // Only `other` remains an admin; demoting them must now fail. This app has no Fabric configured
     // (freshApp() without it), which is the whole reason the refusal is right here: there is no platform
@@ -125,6 +126,7 @@ describe('disabling', () => {
     const { id, caller } = seedAdmin();
     const other = await caller.staff.create({ username: 'yusuf', role: 'admin', tempPassword: PW });
     // `other` disables the seeded admin: allowed, two admins exist.
+    await asUser('admin', other.id).auth.changePassword({ currentPassword: PW, newPassword: 'a-password-of-their-own' });
     await asUser('admin', other.id).staff.setStatus({ userId: id, status: 'disabled' });
     // Now `other` is the only ACTIVE admin — disabling them would lock everyone out.
     await expect(asUser('admin', id).staff.setStatus({ userId: other.id, status: 'disabled' })).rejects.toThrow(/only admin/i);
@@ -181,7 +183,8 @@ describe('role walls still hold', () => {
  * everywhere, while this wrote the new hash and stopped. Nothing else evicted it either — `getSession`
  * re-checks the account's status and live role per request but never the password — so a cookie held by
  * whoever the admin was locking out kept full API authority for the rest of its 12-hour life.
- * `mustChangePassword` is not a substitute: it steers the honest user's browser and gates nothing.
+ * `mustChangePassword` is not a substitute: it holds the account at the change-password screen, and does
+ * not sign a stolen cookie out.
  */
 describe('resetting a password revokes that account', () => {
   it('signs the target out everywhere', async () => {

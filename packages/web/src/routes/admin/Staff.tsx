@@ -131,6 +131,8 @@ export function Staff() {
       await resetPw.mutateAsync({ userId: pwFor.id, tempPassword: pwFor.tempPassword });
       setPwFor(null);
       await utils.staff.list.invalidate();
+      // Resetting your OWN password puts this account on a temporary one: go to the change screen now.
+      await utils.auth.session.invalidate();
     } catch (e2) {
       setErr((e2 as Error).message);
     }

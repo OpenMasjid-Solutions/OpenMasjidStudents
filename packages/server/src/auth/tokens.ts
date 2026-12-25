@@ -19,6 +19,9 @@
  * is the envelope, not the letter.
  */
 import { randomBytes } from 'node:crypto';
+import { and, eq, isNull } from 'drizzle-orm';
+import { type db } from '../db';
+import { passwordResets } from '../db/schema';
 import { hashToken } from './sessions';
 
 export { hashToken };
@@ -33,6 +36,16 @@ export { hashToken };
 export function mintToken(): { token: string; tokenHash: string } {
   const token = randomBytes(32).toString('base64url');
   return { token, tokenHash: hashToken(token) };
+}
+
+/**
+ * A password just changed, so every reset link still out for that account stops working.
+ *
+ * Called in the SAME transaction as each password write. Otherwise a link in an old email could set the
+ * password again for the rest of its hour, after the person had changed it to shut somebody out.
+ */
+export function spendResetLinks(tx: Pick<typeof db, 'update'>, userId: string, at: Date): void {
+  tx.update(passwordResets).set({ usedAt: at }).where(and(eq(passwordResets.userId, userId), isNull(passwordResets.usedAt))).run();
 }
 
 /** How long each kind of link is good for. An admission or re-admission form is filled in by a

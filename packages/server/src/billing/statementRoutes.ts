@@ -18,7 +18,7 @@
  * one copy quietly loses a header.
  */
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { sessionFromRequest } from '../auth/sessions';
+import { passwordChangeDue, sessionFromRequest } from '../auth/sessions';
 import { mountFor } from '../http/basePath';
 import { portalBase } from '../auth/invites';
 import { classifyOrigin } from '../security/origin';
@@ -92,6 +92,8 @@ export function registerStatementRoutes(app: FastifyInstance): void {
     if (!session || !canServeStatement(session.role, origin, platformVouched)) {
       return reply.code(403).type('text/plain').send('You don’t have access to that.');
     }
+    // The same wall the tRPC middleware puts in front of an account on a temporary password.
+    if (passwordChangeDue(session)) return reply.code(403).type('text/plain').send('Please choose a new password first.');
     const html = await build(req.params.id, baseUrlFor(req), session);
     if (html == null) return reply.code(404).type('text/plain').send('Not found.');
     return reply
