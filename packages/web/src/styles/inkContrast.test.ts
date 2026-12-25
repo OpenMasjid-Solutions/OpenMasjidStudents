@@ -111,6 +111,23 @@ describe('text in a status or link color', () => {
   });
 });
 
+describe('the label of the open tab, on its own tint', () => {
+  const mix = (over: string, under: string, a: number) =>
+    '#' + [1, 3, 5].map((i) => Math.round(parseInt(over.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
+  const light = '[data-theme="light"]';
+  const surface = tokenIn(light, '--color-surface');
+  const share = Number(/\.fam-tab\)\.is-active \{[^}]*var\(--color-primary\) (\d+)%, var\(--color-ink\)/.exec(shell)?.[1]) / 100;
+
+  it('meets AA in Light for every accent an admin can choose', () => {
+    for (const [id, a] of Object.entries(ACCENTS)) {
+      const tint = mix(a.primary, surface, 0.14);
+      expect(contrast(mix(a.primary, tokenIn(light, '--color-ink'), share), tint), id).toBeGreaterThanOrEqual(AA);
+      // The accent on its own cannot be read there, which is why the rule exists.
+      expect(contrast(a.primary, tint), id).toBeLessThan(3);
+    }
+  });
+});
+
 describe('applyAccent applies the ink, not just the fill', () => {
   /**
    * THE HALF THAT ACTUALLY CAUGHT THE ORIGINAL BUG, and it is a SOURCE-SHAPE test for the reason

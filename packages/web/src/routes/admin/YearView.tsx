@@ -15,7 +15,7 @@
  *  treatment that keeps 12 months usable on a phone. */
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Wallet, Settings2, Printer } from 'lucide-react';
+import { CalendarPlus, Wallet, Settings2, Printer } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { trpc } from '../../lib/trpc';
 import { formatMoney } from '../../lib/money';
@@ -99,8 +99,9 @@ export function classBlocks<R extends GroupableRow>(rows: R[]): ClassBlock<R>[] 
   return blocks;
 }
 
-/** `tabs` is the switch between the two halves of Classes. Finance has only this half, so it has none. */
-export function YearView({ canConfigure, tabs }: { canConfigure: boolean; tabs?: ReactNode }) {
+/** `tabs` is the switch between the two halves of Classes, and `onSetUpYear` opens the other half.
+ *  Finance has only this half, so it has neither. */
+export function YearView({ canConfigure, tabs, onSetUpYear }: { canConfigure: boolean; tabs?: ReactNode; onSetUpYear?: () => void }) {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const { open } = useWindows();
@@ -266,8 +267,18 @@ export function YearView({ canConfigure, tabs }: { canConfigure: boolean; tabs?:
       {/* ── The grid ──────────────────────────────────────────────────────────── */}
       {grid.isLoading ? (
         <p className="empty">{t('common.loading')}</p>
+      ) : grid.error && !g ? (
+        // Never the card below: a failed load must not invite an office to set up a year it already has.
+        <p className="form-error">{grid.error.message}</p>
       ) : !g?.year ? (
-        <p className="empty">{t('year.noYear')}</p>
+        <section className="glass empty-state">
+          <div className="empty-art"><CalendarPlus size={44} strokeWidth={1.5} aria-hidden="true" /></div>
+          <h3>{t('year.noYear')}</h3>
+          <p className="muted">{t(onSetUpYear ? 'year.noYearHint' : 'year.noYearFinance')}</p>
+          {onSetUpYear && (
+            <button type="button" className="btn btn--primary" onClick={onSetUpYear}>{t('year.setUpYear')}</button>
+          )}
+        </section>
       ) : g.needsStartYear ? (
         <p className="empty">{t('year.needsStartYear', { label: g.year.label })}</p>
       ) : g.rows.length === 0 ? (

@@ -173,6 +173,25 @@ html:has(.dock) {
   }
 }
 
+/* "You are here" labels in Light. The accent as text on its own pale tint measured 4.4:1 at best, and under
+   2:1 for the bright accents an admin can choose. Mixed into the ink it keeps the hue and can be read. */
+[data-theme='light'] :is(.dock-item, .settings-nav__item, .filter-bar .btn, .fam-tab).is-active {
+  color: color-mix(in srgb, var(--color-primary) 20%, var(--color-ink));
+}
+
+/* The year page is as wide as the window; its one empty card should not be. */
+.page--wide > .empty-state {
+  max-width: 36rem;
+  margin: 1.5rem auto;
+}
+.empty-state h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.empty-state .btn {
+  margin-block-start: 1.25rem;
+}
+
 /* ── App-style top-bar chrome — matches Kiosk/Donations/Display, NOT the OS glass
    clock/profile (§15: copy the apps, not the platform). Loaded after the ported
    app.css so these override the OS chrome for the shared classes. ── */

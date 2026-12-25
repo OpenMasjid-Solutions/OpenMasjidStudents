@@ -33,7 +33,7 @@ function Classes({ start = 'year' }: { start?: ClassesView }) {
       tabs={[{ id: 'year', label: t('nav.year') }, { id: 'structure', label: t('nav.structure') }]}
     />
   );
-  return view === 'year' ? <YearView canConfigure tabs={tabs} /> : <Structure tabs={tabs} />;
+  return view === 'year' ? <YearView canConfigure tabs={tabs} onSetUpYear={() => setView('structure')} /> : <Structure tabs={tabs} />;
 }
 
 export function AdminApp() {

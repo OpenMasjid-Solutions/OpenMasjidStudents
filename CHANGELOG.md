@@ -69,6 +69,10 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 - The bottom menu fits on one row on a phone, and stays on the screen in right-to-left languages. The page
   no longer shows through it, and no button or box ends up stuck behind it at the end of a page.
 - The date shows under the clock on phones too, and the smallest gray text is easier to read in both themes.
+- Before the school year is set up, **Classes → This year** says so on a card with a button that takes you
+  straight to where you add it.
+- The switch at the top of a page shows the open view in the same color as the bottom menu, on the parent
+  portal too.
 - First time setup on the Dashboard says what it does in two short sentences.
 - A number outside the allowed range in Settings says which numbers are allowed, and a refused value anywhere
   in the app is explained in words instead of code.
