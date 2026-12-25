@@ -18,6 +18,7 @@ import { ageFromDob } from '../../lib/age';
 import { parseCents } from '../../lib/money';
 import { cn } from '../../lib/cn';
 import { trpc } from '../../lib/trpc';
+import { ConsentCheck } from '../../components/ConsentCheck';
 import { withBase } from '../../lib/base';
 import { useWindows } from '../../components/Windows';
 import { SchoolTabs, useSchool } from '../../components/SchoolTabs';
@@ -239,6 +240,8 @@ export function Students({ readOnly = false }: { readOnly?: boolean }) {
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAddedMsg(null)}>{t('common.close')}</button>
         </div>
       )}
+
+      {!readOnly && <ConsentCheck />}
 
       {adding && !readOnly && (
         <form className="inline-form glass-inset" onSubmit={submitStudent}>

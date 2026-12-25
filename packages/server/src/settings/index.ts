@@ -17,6 +17,10 @@ export const SETTING_KEYS = {
   externalPayments: 'external_payments', // Donations/Kiosk tuition campaign on/off (§11.2 info.enabled)
   reconcileCursor: 'stripe_reconcile_cursor', // unix seconds — last reconciled PI created-time (§11.4)
   reconcileLast: 'stripe_reconcile_last', // JSON summary of the last reconcile run (for the finance UI)
+  // The students an admin has already been told to check, as JSON ids — see `consentCheck` in trpc/admissions.ts.
+  consentCheckDismissed: 'consent_check_dismissed',
+  // unix seconds — refunds and disputes made at Stripe are recorded from here on (payments/refunds.ts).
+  stripeReturnsFrom: 'stripe_returns_from',
   // NOTE: there is deliberately no `smtp` key. Email is OpenMasjidOS's job (POST /api/fabric/email) —
   // it owns the provider and the From address, so this app never holds mail credentials at all. An
   // upgraded install may still have a stale `smtp_config` row; it is simply never read.

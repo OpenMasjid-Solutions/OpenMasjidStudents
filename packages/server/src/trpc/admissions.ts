@@ -29,7 +29,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { router, adminProcedure, auditActor, recordingActor } from './trpc';
 import { db } from '../db';
-import { feePlans, inquiries, inquiryEvents, readmissions, schoolYears, schools, type InquiryState } from '../db/schema';
+import { feePlans, inquiries, inquiryEvents, readmissions, schoolYears, schools, students, type InquiryState } from '../db/schema';
 import { audit } from '../audit';
 import { AUDIENCE } from '../structure/audience';
 import { alertStaff } from '../alerts';
@@ -61,13 +61,16 @@ import { resolveEnrollmentFee } from '../admissions/fees';
 import { isIsoDay } from '../settings/dates';
 import {
   ADMISSIONS_TEXT_CAP,
+  SETTING_KEYS,
   MAX_EMBED_ORIGINS,
   getAdmissions,
   getAdmissionsText,
   getCurrency,
+  getSetting,
   isEmbedOrigin,
   setAdmissions,
   setAdmissionsText,
+  setSetting,
 } from '../settings';
 import { cachedPublicUrl } from '../fabric/platform';
 import { config } from '../config';
@@ -133,7 +136,39 @@ function requireInquiry(id: string, ctx?: { session?: { userId?: string | null }
   return row;
 }
 
+/**
+ * Children whose record says YES to emergency medical consent where their parent answered NO.
+ *
+ * Until 0.54.0 the admission form saved every "No" as "Yes". Nothing here changes a record: a madrasah may
+ * have asked the family since, so a person has to check each one. The parent's own answer is still on the
+ * inquiry, which is what makes the affected children findable at all.
+ */
+function consentToCheck(ctx: Parameters<typeof scopeIds>[0]): { id: string; fullName: string }[] {
+  const ids = scopeIds(ctx);
+  const dismissed = new Set<string>(JSON.parse(getSetting(SETTING_KEYS.consentCheckDismissed) || '[]') as string[]);
+  return db
+    .select({ id: students.id, fullName: students.fullName, answers: inquiries.submittedPayload })
+    .from(inquiries)
+    .innerJoin(students, eq(students.id, inquiries.studentId))
+    .where(and(eq(students.medicalConsent, true), ids ? inArray(students.schoolId, ids) : undefined))
+    .orderBy(asc(students.fullName))
+    .all()
+    .filter((s) => s.answers?.medicalConsent === 'no' && !dismissed.has(s.id))
+    .map(({ id, fullName }) => ({ id, fullName }));
+}
+
 export const admissionsRouter = router({
+  consentCheck: adminProcedure.query(({ ctx }) => consentToCheck(ctx)),
+
+  /** "I have checked these." Remembers the children, and changes nothing on their records. */
+  consentCheckDismiss: adminProcedure.input(z.object({ ids: z.array(ID).max(5000) })).mutation(({ ctx, input }) => {
+    const mine = consentToCheck(ctx).map((s) => s.id).filter((id) => input.ids.includes(id));
+    const before = JSON.parse(getSetting(SETTING_KEYS.consentCheckDismissed) || '[]') as string[];
+    setSetting(SETTING_KEYS.consentCheckDismissed, JSON.stringify([...before, ...mine]));
+    audit(auditActor(ctx), 'admissions.consentCheckDismiss', { entity: 'settings', detail: { count: mine.length } });
+    return { ok: true as const };
+  }),
+
   /**
    * The desk: counts by state, and one page of rows.
    *

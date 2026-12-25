@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
 import { ArrowDown, ArrowUp, Inbox, UserPlus } from 'lucide-react';
 import { trpc } from '../../lib/trpc';
+import { ConsentCheck } from '../../components/ConsentCheck';
 import { cn } from '../../lib/cn';
 import { staggerContainer, staggerItem } from '../../lib/motion';
 import { formatDate } from '../../lib/dates';
@@ -100,6 +101,8 @@ export function Admissions() {
           <UserPlus size={14} /> {t('admissions.addWalkIn')}
         </button>
       </div>
+
+      <ConsentCheck />
 
       {/* Two halves of one desk: families asking for the first time, and families being asked to
           confirm another year. Different work, same fortnight, so they are one screen with a switch

@@ -591,6 +591,9 @@
   },
   "admissions": {
     "title": "Admissions",
+    "consentTitle": "Please check medical consent for these students",
+    "consentBody": "Their parents answered “No” to emergency medical consent on the admission form, but an earlier version of this app saved it as “Yes”. We have not changed any records. Open each student below, check with the family, and correct the record.",
+    "consentDone": "I have checked these",
     "intro": "Families who have asked about a place. Nothing here is a student yet — a child joins the roster when you admit them, and gets their Student ID then.",
     "count": "{{count}} shown",
     "empty": "Nothing here.",
