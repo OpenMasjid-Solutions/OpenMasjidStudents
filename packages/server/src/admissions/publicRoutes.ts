@@ -517,13 +517,17 @@ function renderPage(opts: { open: boolean; token: string; base: string }): strin
           }
         }
         if (missing.length) { note.textContent = 'Please fill in: ' + missing.join(', '); return; }
+        if (!String(f.elements.email.value || '').trim() && !String(f.elements.phone.value || '').trim()) {
+          note.textContent = 'Please give an email address or a phone number so we can reply.';
+          return;
+        }
         note.textContent = '';
         b.disabled = true;
         var data = {};
         new FormData(f).forEach(function (v, k) { data[k] = String(v); });
         fetch(${jsonInScript(postPath(opts.base))}, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
-          .then(function () { f.style.display = 'none'; var p = document.getElementById('privacy'); if (p) p.style.display = 'none'; d.style.display = 'block'; })
-          .catch(function () { b.disabled = false; });
+          .then(function (r) { if (!r.ok) throw new Error('not sent'); f.style.display = 'none'; var p = document.getElementById('privacy'); if (p) p.style.display = 'none'; d.style.display = 'block'; })
+          .catch(function () { b.disabled = false; note.textContent = 'That did not send. Please try again, or contact the office.'; });
       });
     })();`
     : '';
@@ -916,8 +920,7 @@ export function registerPublicInquiryRoutes(app: FastifyInstance): void {
       var data = { t: C.token, website: hpi.value };
       C.fields.forEach(function (f) { data[f.name] = String(inputs[f.name].value || ''); });
       fetch(C.action, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
-        .then(function (r) { return r.json(); })
-        .then(function () { root.textContent = ''; root.appendChild(el('p', 'oms-thanks', C.thanks)); })
+        .then(function (r) { if (!r.ok) throw new Error('not sent'); root.textContent = ''; root.appendChild(el('p', 'oms-thanks', C.thanks)); })
         .catch(function () { btn.disabled = false; note.textContent = 'That did not send. Please try again, or contact the office.'; });
     });
   }

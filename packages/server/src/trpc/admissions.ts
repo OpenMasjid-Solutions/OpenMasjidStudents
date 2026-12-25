@@ -453,9 +453,11 @@ export const admissionsRouter = router({
           inquiryId: input.id,
           fullName: input.fullName ?? patch.core.fullName,
           dob: input.dob ?? patch.core.dob,
+          // The form's adult only when this makes a NEW household: a sibling joins one whose guardians are
+          // already on it, and adding the form's copy listed the same parent twice.
           guardian:
             input.guardian ??
-            (patch.guardian.name ? { name: patch.guardian.name, phone: patch.guardian.phone ?? null, email: patch.guardian.email ?? null, relation: null } : undefined),
+            (patch.guardian.name && !input.familyId ? { name: patch.guardian.name, phone: patch.guardian.phone ?? null, email: patch.guardian.email ?? null, relation: null } : undefined),
           fields: { student: patch.student, family: patch.family },
         },
         { ...auditActor(ctx), name: recordingActor(ctx).name },

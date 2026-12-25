@@ -292,6 +292,52 @@ describe('approval is what makes it a record', () => {
     expect(student).not.toHaveProperty('address');
   });
 
+  /**
+   * CONSENT, ALL THE WAY TO THE COLUMN AND BACK. A "No" was handed to the boolean column as the string
+   * '0', which is truthy, so it was stored as 1 — and the office read "Yes" on a record where the parent
+   * had refused emergency medical treatment.
+   */
+  it.each([
+    ['0', false],
+    ['1', true],
+    ['', null], // never answered is not a "No"
+  ])('stores the medical consent answer %j as %j', async (answer, stored) => {
+    fields.setEnabledFieldKeys([...fields.MEDICAL_FIELD_KEYS]);
+    const id = await anInquiry();
+    const token = await issueLink(id);
+    await http.inject({
+      method: 'POST',
+      url: '/public/admission',
+      remoteAddress: freshPeer(),
+      payload: { token, childName: 'Yusuf Ismail', medicalConsent: answer },
+    });
+    const plan = await caller('admin').billing.feePlanCreate({ name: 'Monthly', amountCents: 5000, cadence: 'monthly' });
+    await caller('admin').admissions.convert({ id, feePlanId: plan.id });
+    expect(app.dbmod.db.select().from(students).all()[0]!.medicalConsent).toBe(stored);
+  });
+
+  it('does not list a parent twice when a sibling joins their household', async () => {
+    const plan = await caller('admin').billing.feePlanCreate({ name: 'Monthly', amountCents: 5000, cadence: 'monthly' });
+    const admit = async (childName: string, familyId?: string) => {
+      const id = await anInquiry({ childName });
+      const token = await issueLink(id);
+      await http.inject({
+        method: 'POST',
+        url: '/public/admission',
+        remoteAddress: freshPeer(),
+        payload: { token, childName, guardianName: 'Ibrahim Ismail', guardianPhone: '5551234', guardianEmail: 'ibrahim@example.org' },
+      });
+      return caller('admin').admissions.convert({ id, feePlanId: plan.id, familyId });
+    };
+    const first = await admit('Yusuf Ismail');
+    expect(app.dbmod.db.select().from(guardians).all()).toHaveLength(1); // the form's parent, on a new household
+
+    await admit('Maryam Ismail', first.familyId);
+    expect(app.dbmod.db.select().from(students).all()).toHaveLength(2);
+    expect(app.dbmod.db.select().from(guardians).all()).toHaveLength(1);
+    expect(app.dbmod.db.select().from(guardianFamilies).all()).toHaveLength(1);
+  });
+
   it('stamps the admission date as TODAY without anybody typing one', async () => {
     const id = await anInquiry();
     const token = await issueLink(id);

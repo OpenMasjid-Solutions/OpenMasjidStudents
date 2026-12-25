@@ -21,6 +21,7 @@
  *  - every negative assertion has a positive control in the same test. "Nothing was stored" passes
  *    beautifully against a route that stores nothing at all.
  */
+import vm from 'node:vm';
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
@@ -670,5 +671,60 @@ describe('cross-origin permission for the widget', () => {
     expect(dropped.statusCode).toBe(stored.statusCode);
     expect(dropped.body).toBe(stored.body);
     expect(dropped.headers['access-control-allow-origin']).toBe(stored.headers['access-control-allow-origin']);
+  });
+});
+
+/**
+ * THE HOSTED PAGE'S OWN SCRIPT, RUN. Every submission gets the same answer (§14), so a family who left no
+ * way to reach them can only be told by the page itself — and it thanked them instead, for an inquiry the
+ * server had dropped. The page also thanked them when the request itself failed.
+ *
+ * A stand-in for the handful of DOM calls the script makes; there is no jsdom in this repo.
+ */
+describe('the hosted form tells a family when it did not go', () => {
+  const CONTACT = 'Please give an email address or a phone number so we can reply.';
+  const FAILED = 'That did not send. Please try again, or contact the office.';
+
+  async function fillIn(values: Record<string, string>, reply: () => Promise<unknown>) {
+    openForm();
+    const html = (await http.inject({ method: 'GET', url: '/public/inquiry' })).body;
+    const script = /<script>([\s\S]*)<\/script>/.exec(html)![1]!;
+    const box = (name: string) => ({ name, id: `f_${name}`, value: values[name] ?? '', hasAttribute: () => false });
+    const list = ['childName', 'parentName', 'email', 'phone'].map(box);
+    let submit!: (e: unknown) => void;
+    const nodes: Record<string, { style: Record<string, string>; textContent: string; disabled?: boolean }> = {};
+    for (const id of ['btn', 'done', 'note', 'privacy']) nodes[id] = { style: {}, textContent: '' };
+    const frm = {
+      style: {} as Record<string, string>,
+      elements: Object.assign([...list], Object.fromEntries(list.map((b) => [b.name, b]))),
+      addEventListener: (_: string, fn: typeof submit) => { submit = fn; },
+      querySelector: () => null,
+    };
+    const fetchSpy = vi.fn(reply);
+    vm.runInNewContext(script, {
+      document: { getElementById: (id: string) => (id === 'frm' ? frm : nodes[id]) },
+      FormData: class { forEach(fn: (v: string, k: string) => void) { list.forEach((b) => fn(b.value, b.name)); } },
+      fetch: fetchSpy,
+    });
+    submit({ preventDefault: () => {} });
+    await settle();
+    return { note: nodes.note!.textContent, thanked: nodes.done!.style.display === 'block', canRetry: !nodes.btn!.disabled, sent: fetchSpy.mock.calls.length };
+  }
+  const names = { childName: 'Yusuf Ismail', parentName: 'Ibrahim Ismail' };
+  const ok = async () => ({ ok: true, status: 200 });
+
+  it('asks for an email or a phone number instead of sending without one', async () => {
+    expect(await fillIn(names, ok)).toEqual({ note: CONTACT, thanked: false, canRetry: true, sent: 0 });
+  });
+
+  it('sends with either one', async () => {
+    expect(await fillIn({ ...names, phone: '07700 900123' }, ok)).toMatchObject({ note: '', thanked: true, sent: 1 });
+    expect(await fillIn({ ...names, email: 'ibrahim@example.org' }, ok)).toMatchObject({ note: '', thanked: true, sent: 1 });
+  });
+
+  it('says it did not send when the server refuses it or cannot be reached', async () => {
+    const withPhone = { ...names, phone: '07700 900123' };
+    expect(await fillIn(withPhone, async () => ({ ok: false, status: 500 }))).toEqual({ note: FAILED, thanked: false, canRetry: true, sent: 1 });
+    expect(await fillIn(withPhone, async () => { throw new Error('offline'); })).toEqual({ note: FAILED, thanked: false, canRetry: true, sent: 1 });
   });
 });

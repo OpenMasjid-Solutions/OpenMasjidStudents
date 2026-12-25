@@ -341,15 +341,15 @@ export function admissionProposal(inquiryId: string): AdmissionProposal {
  */
 export function admissionPatch(answers: Record<string, string>): {
   core: { fullName?: string; dob?: string };
-  student: Record<string, string | null>;
-  family: Record<string, string | null>;
+  student: Record<string, string | boolean | null>;
+  family: Record<string, string | boolean | null>;
   guardian: { name?: string; phone?: string; email?: string };
 } {
   const fields = admissionFormFields(null);
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const core: { fullName?: string; dob?: string } = {};
-  const student: Record<string, string | null> = {};
-  const family: Record<string, string | null> = {};
+  const student: Record<string, string | boolean | null> = {};
+  const family: Record<string, string | boolean | null> = {};
   const guardian: { name?: string; phone?: string; email?: string } = {};
 
   for (const [key, value] of Object.entries(answers)) {
@@ -378,9 +378,10 @@ export function admissionPatch(answers: Record<string, string>): {
     }
     const spec = studentField(key);
     if (!spec) continue;
-    // A flag is stored as the registry stores one. 'yes'/'no' is what the form sends; anything else
-    // was never answered and leaves the column alone rather than guessing a default.
-    const stored = spec.kind === 'flag' ? (v === 'yes' ? '1' : v === 'no' ? '0' : null) : v;
+    // A real boolean, never '1'/'0': Drizzle stores a boolean column by truthiness, so the string '0'
+    // was saved as TRUE and a parent's "No" read back as consent. Anything but 'yes'/'no' was never
+    // answered and leaves the column alone rather than guessing a default.
+    const stored = spec.kind === 'flag' ? (v === 'yes' ? true : v === 'no' ? false : null) : v;
     if (stored === null) continue;
     if (spec.scope === 'household') family[spec.column] = stored;
     else student[spec.column] = stored;

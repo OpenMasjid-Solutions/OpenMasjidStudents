@@ -75,7 +75,7 @@ export interface ConvertInput {
    * write what was approved rather than re-reading what was submitted. `admissionPatch` is what
    * produces it, and it is the one place that knows which answer belongs to which table.
    */
-  fields?: { student: Record<string, string | null>; family: Record<string, string | null> } | null;
+  fields?: { student: Record<string, string | boolean | null>; family: Record<string, string | boolean | null> } | null;
 }
 
 export interface ConvertResult {
