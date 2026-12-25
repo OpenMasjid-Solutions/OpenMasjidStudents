@@ -10,7 +10,7 @@
  * the env mirror empty) carrying what Cloudflare and the ingress put on one.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { freshApp } from './harness';
@@ -23,9 +23,9 @@ beforeAll(async () => {
   app = await freshApp();
   const { appRouter } = await import('../src/trpc/router');
   const { createContext } = await import('../src/trpc/trpc');
-  const { mountRewriter } = await import('../src/http/basePath');
+  const { createHttpServer } = await import('../src/http/server');
   const { registerPublicInquiryRoutes } = await import('../src/admissions/publicRoutes');
-  http = Fastify({ maxParamLength: 5000, rewriteUrl: mountRewriter('') });
+  http = createHttpServer('');
   await http.register(fastifyCookie);
   await http.register(fastifyTRPCPlugin, {
     prefix: '/trpc',

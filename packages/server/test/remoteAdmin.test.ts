@@ -15,7 +15,7 @@
  * the ingress put on one: `cf-ray` and `x-forwarded-proto: https`.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { freshApp } from './harness';
@@ -36,10 +36,10 @@ beforeAll(async () => {
   app = await freshApp({ fabric: true });
   const { appRouter } = await import('../src/trpc/router');
   const { createContext } = await import('../src/trpc/trpc');
-  const { mountRewriter } = await import('../src/http/basePath');
+  const { createHttpServer } = await import('../src/http/server');
   const { registerStatementRoutes } = await import('../src/billing/statementRoutes');
   // As index.ts builds it, with the env mirror EMPTY — the app is not shared online.
-  http = Fastify({ maxParamLength: 5000, rewriteUrl: mountRewriter('') });
+  http = createHttpServer('');
   await http.register(fastifyCookie);
   await http.register(fastifyTRPCPlugin, {
     prefix: '/trpc',

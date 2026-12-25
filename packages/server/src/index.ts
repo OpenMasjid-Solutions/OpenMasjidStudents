@@ -10,7 +10,6 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import Fastify from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -30,7 +29,8 @@ import { ensureDefaultSchool } from './schools';
 import { getSchoolLogo, getSchoolName, parseLogoDataUri } from './settings';
 import { loadStripeKeys } from './payments/stripe';
 import { startSchedulers } from './payments/scheduler';
-import { mountFor, mountRewriter } from './http/basePath';
+import { mountFor } from './http/basePath';
+import { createHttpServer } from './http/server';
 import { buildManifest } from './http/manifest';
 
 const log = makeLog('main');
@@ -77,43 +77,9 @@ async function main(): Promise<void> {
   // The tunnel mount prefix (e.g. "/students"); "" when standalone / served at the root.
   const BASE = config.basePath;
 
-  const app = Fastify({
-    logger: false, // we log ourselves and never log secrets (CLAUDE.md §14)
-    bodyLimit: 1_048_576, // 1 MiB JSON cap (uploads get their own limit later)
-    // tRPC httpBatchLink batches queries into ONE GET whose path is the comma-joined
-    // procedure list (e.g. records.fieldDefsList,records.notesForStudent,…). Fastify's
-    // default maxParamLength (100) truncates that to a 414, silently failing the batch —
-    // so raise it. (Caught by driving the student detail in a browser; createCaller tests
-    // bypass HTTP and never hit this.)
-    maxParamLength: 5000,
-    // Base-path awareness (manifest tunnel: true): when OpenMasjidOS exposes us behind its
-    // Cloudflare tunnel it forwards the FULL admin-chosen path prefix (e.g. /students)
-    // WITHOUT stripping it, so requests arrive as /students/trpc, /students/assets/x,
-    // /students/api/stripe/webhook, etc. We strip it here, before routing, so every route
-    // below stays written at the root and works identically on the LAN (no prefix) and
-    // behind the tunnel. Empty prefix = nothing to strip (standalone). (Mirrors the family
-    // pattern in OpenMasjidDonations.)
-    //
-    // Through the tunnel the prefix is read off the request itself (`mountOf` says why: the env mirror
-    // is empty for an app that is not shared, so opening it from the remote dashboard was a white
-    // screen). Each request's prefix is remembered, so the shell, the cookie Path and every URL built
-    // for that request use the one it actually arrived under.
-    rewriteUrl: mountRewriter(BASE),
-  });
+  const app = createHttpServer(BASE);
 
   await app.register(fastifyCookie);
-
-  // Tolerate an empty JSON body (some clients POST no body) — parse it to `undefined` rather than
-  // erroring; all other JSON routes get the parsed object. (There is no Stripe webhook, so we no
-  // longer need the exact raw bytes for signature verification.)
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
-    if (!body) return done(null, undefined);
-    try {
-      done(null, JSON.parse(body as string));
-    } catch (e) {
-      done(e as Error, undefined);
-    }
-  });
 
   app.get('/healthz', async () => ({ ok: true }));
 
