@@ -50,9 +50,32 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
   what was there, and a new number saves when you leave the box.
 - **Parents see the thank-you after paying for selected bills.** It used to disappear the moment the
   payment went through, which looked as though nothing had happened.
+- **A family is no longer charged twice while a payment is on its way.** Bank payments take days to arrive.
+  Until they do, the portal now says so instead of “Payment received”, offers no second payment, and autopay
+  waits. Autopay also checks Stripe for payments it missed before it charges anyone.
+- **Refunding a payment can now turn autopay off, so the family is not charged again the next morning.** It
+  is ticked for you, and you can untick it. Refunds you make in Stripe, and payments a bank takes back after
+  a dispute, now open the bill again here too.
 
 ### Also in this release
 
+- Admissions and Students now list the children whose parents answered “No” to emergency medical consent but
+  were saved as “Yes”. No record was changed: check with each family, correct the record, then dismiss it.
+- Slow bank payments are always recorded in the end. The search that kept track of them had never worked,
+  so one could be skipped for good once a newer payment was recorded.
+- The office is told when autopay could not run because of a connection or setup problem, in one message
+  however many families it affects. Before, only declined cards were reported. It uses the “Autopay switched
+  off” alert, now called “Autopay switched off, or could not run”.
+- With more than one school, automatic invoices follow each school's own school year. One school's calendar
+  was used for everybody. **A school with children but no current school year is no longer billed
+  automatically**: Billing names it, and it catches up once you set the year.
+- Switching to a different Stripe account asks first, and says how many families would lose their saved cards
+  and autopay. If the new account cannot be reached, nothing changes.
+- If part of a payment is refunded in Stripe, or a family's bank questions a payment, the office gets a
+  message saying what to do. Refunds made in Stripe are picked up from the first daily check after this
+  update. For an older one, press Refund: the app sees the money already went back and only corrects the bill.
+- A payment taken by a different Stripe account, such as the donation site's, can be recorded as refunded
+  once you have refunded it there.
 - The public inquiry page asks for an email address or a phone number before it sends. Without one it
   said “thank you” for an inquiry the madrasah never received. It and the website widget now also say so
   when sending fails.

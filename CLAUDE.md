@@ -339,7 +339,10 @@ parent's sheet in Settings, and — per the org rule — sacred text never appea
 - **Refunds** (0.48.0, `payments/refunds.ts`): any transaction, grouped by Stripe PaymentIntent. A card
   payment is refunded at Stripe *and* reversed on the ledger, in that order; cash is reversed on the ledger
   with the screen saying plainly that a person still has to hand the money over. Full refunds only — a
-  partial goes back as a credit on the next bill. A carried-forward balance is refused outright.
+  partial goes back as a credit on the next bill. A carried-forward balance is refused outright. From
+  0.54.0 a refund also turns the household's autopay off unless the office unticks it (the bill has just
+  re-opened), and refunds or lost disputes made AT STRIPE are found by the daily reconciliation and reversed
+  here (`recordStripeReturns`; part of a payment only alerts). See `docs/PAYMENTS.md`.
 - **Past due** (0.48.0, `billing/pastDue.ts`): who is behind, on a grace period and a cadence the office
   sets; a reminder to the parent, a digest to the office.
 - **Printable documents** (print-CSS HTML, served by `billing/statementRoutes.ts`): the household
@@ -1027,7 +1030,7 @@ OpenMasjidStudents/
 │   │       │                             # yearTotal · standingPayments · statements · invoiceDoc ·
 │   │       │                             # statementRoutes · studentCodes · csv
 │   │       ├── payments/                 # stripe (the ONLY SDK importer) · autopay · refunds ·
-│   │       │                             # reconcile · methods · fees · scheduler
+│   │       │                             # reconcile · inFlight · methods · fees · scheduler
 │   │       ├── fabric/                   # provider.ts (/fabric/billing/*) · commands.ts (/fabric/commands/run) ·
 │   │       │                             # platform.ts (calls to the OS)
 │   │       ├── people/                   # names · household · relations · import · siblingSuggest ·
@@ -1743,6 +1746,9 @@ skipped. The push paths are optimizations; **money is never lost**, only delayed
 ### 13.3 Autopay (saved method + our scheduler — NOT Stripe subscriptions)
 - **Enroll**: the parent adds a method (SetupIntent, `usage: off_session`) and toggles autopay for the
   household; the consent timestamp is stored.
+- **Reconcile, then charge** (0.54.0, `reconcileThenAutopay`): the 06:00 job reads Stripe first and charges
+  nobody if it could not, and neither autopay nor the portal starts a charge while the family has one on its
+  way (`payments/inFlight.ts` — a bank payment takes days to settle).
 - **Run**: daily scheduler (croner) per household with autopay ON: sum open invoice balances with
   `due_date <= today`, capped at what the household's derived balance actually says it owes; if > 0, create an
   `autopay_runs` row (UNIQUE family+date — our idempotency), then an **off-session PaymentIntent** with a
@@ -2317,6 +2323,7 @@ must point at the same commit lineage. Commit messages per house style (`chore: 
   | a month showing the wrong state | `billing/yearCells.ts`, `billing/period.ts` |
   | what a year of fees comes to | `billing/yearTotal.ts` |
   | a payment the app records on a schedule without Stripe | `billing/standingPayments.ts` |
+  | whether a family is already paying, before anything charges them again | `payments/inFlight.ts` |
   | a card, a refund or a saved method | `payments/*` — and only `payments/stripe.ts` imports the SDK |
   | who pays the processing fee, or an amount read back off a PaymentIntent | `payments/fees.ts` |
   | who gets told | `alerts/index.ts`, then `mail/notify.ts` (which fans out BOTH parent channels) |

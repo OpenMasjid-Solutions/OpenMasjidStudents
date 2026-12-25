@@ -50,6 +50,11 @@ autopay gets a Stripe Customer, its id on `families`.
 
 Only `payments/stripe.ts` imports the SDK. Everything else asks it for a client and copes with `null`.
 
+**Switching accounts** (0.54.0): saved cards and Stripe Customers belong to the old account, so a switch
+deletes them and turns autopay off. `settings.stripeAccountSet` refuses with `CONFLICT` until that is
+confirmed, reconciles against the old account one last time, and puts the old choice back if the new keys do
+not load. A bank payment still settling on the old account has to be recorded by hand.
+
 ## 13.2 Pay now (parent, Elements)
 
 1. The parent picks an amount — the full balance pre-filled, or specific lines ticked — floored at
@@ -66,10 +71,21 @@ Only `payments/stripe.ts` imports the SDK. Everything else asks it for a client 
 5. A receipt to the household's guardians ("payment", never "donation"), and an alert to whoever the office
    listed.
 
+**A bank payment is not a payment yet** (0.54.0). It sits at `processing` for days and can still bounce, so
+the portal says it is on its way, never "received" (`web/src/lib/payOutcome.ts`). Until it settles, the bill
+still reads as owed, so `payments/inFlight.ts` `inFlightPayment` is asked before the portal or autopay starts
+another charge. It counts an autopay run with no answer, a `processing` payment, a bank account waiting for
+micro-deposit verification, and a success too new for reconciliation to have seen. A card form somebody
+abandoned does not count. Seeing one also moves the reconciliation cursor back below it, so it is still
+looked at when it lands. Known limit: two card forms already open in two tabs can both be submitted.
+
 ## 13.3 Autopay (saved method + our scheduler — NOT Stripe subscriptions)
 
 - **Enroll**: a SetupIntent with `usage: off_session`, then the household toggles autopay on. The consent
   timestamp is stored.
+- **Reconcile first** (0.54.0): the 06:00 job is `reconcileThenAutopay`. A parent who paid and closed the tab
+  is known only to Stripe, so charging first would bill them twice. If Stripe could not be fully read, nobody
+  is charged that day; a family whose payment was found but could not be recorded is skipped.
 - **What is charged**: the sum of open invoice balances with `due_date <= today`, **capped at what the
   household's derived balance says it owes**. That cap is not belt-and-braces: a credit line larger than its
   invoice, or money paid ahead against a bill not yet due, would otherwise be charged as if owed.
@@ -81,6 +97,8 @@ Only `payments/stripe.ts` imports the SDK. Everything else asks it for a client 
 - **Indeterminate is not failure**: a network error leaves the run `pending` and does **not** advance the
   ladder (a phantom failure could auto-disable a family early), and a pending run blocks any further charge
   for that household until reconciliation resolves it. Guessing "no charge happened" is how you double-bill.
+- **A problem that is not the card reaches the office** (0.54.0): no connection, bad keys, no Stripe customer.
+  One `autopay-disabled` alert per run however many families it hit, because an outage hits all of them.
 
 ## Refunds (0.48.0)
 
@@ -92,6 +110,22 @@ Full refunds only, on purpose: every mirror row is derived from the original's o
 and a partial has no such derivation. The office's tool for giving part of it back is a credit (a negative
 charge) on the next bill, which already exists and is already tested.
 
+**Refunding turns autopay off** for the household unless the office unticks it (0.54.0), because the refund
+re-opens the bill and the next morning's run would take it straight back. The parent has to turn it on again.
+
+**Money that goes back at Stripe** (0.54.0). Every reconciliation ends with `recordStripeReturns`:
+
+- A refund made in the Stripe dashboard, or a dispute the bank decides against the masjid, reverses the
+  payment here, turns autopay off and alerts the office. It is measured against the tuition, so a refund
+  that keeps only the processing fee is a whole one.
+- **Part** of a payment coming back only alerts, and so does a dispute being opened. A partial has no
+  derivation, as above; the office adds a one-off charge.
+- It starts from the first run after the update (`stripe_returns_from`). An older one is fixed by pressing
+  Refund: `refundTransaction` asks Stripe first, sees the money already went back, and corrects the ledger only.
+- It sees only the Stripe account this app is connected to. Donations and Kiosk may use another, so a refund
+  there is recorded by the office: Refund answers `CONFLICT`, the screen asks whether it was already refunded,
+  and `alreadyReturned` is believed only when our own account has never heard of the payment.
+
 **A `carry_in` row can never be refunded** — it is not money this app took, and reversing it would re-open
 arrears the family does not owe. Refused in the engine, not merely hidden from the list.
 
@@ -100,6 +134,8 @@ arrears the family does not owe. Refused in the engine, not merely hidden from t
 - A browser that never came back, or a broker call that never arrived → reconciliation records it within a day.
 - Stripe unreachable → pay-now, autopay and **card refunds** pause **visibly** and say why; cash reversals,
   the ledger, the year view and every printed document are unaffected.
+- Reconciliation asks Stripe for one status per search: Stripe refuses a query that mixes `AND` with `OR`, or
+  uses parentheses. If it cannot see what is still settling, the cursor does not move at all.
 - Skipped autopay runs are picked up by the next day's, because the due-date query is stateless.
 
 ## Paying ahead (every channel)
