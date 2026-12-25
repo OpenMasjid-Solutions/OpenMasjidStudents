@@ -12,6 +12,7 @@ import { trpc } from '../../lib/trpc';
 import { formatMoney } from '../../lib/money';
 import { describeMethod, methodTitle } from '../../lib/paymentMethod';
 import { PayNow, type ChosenLine } from './PayNow';
+import { NOTHING_PICKED, PickedBills, pickedPaid, tickLine } from './PickedBills';
 
 /**
  * The autopay offer, directly under the balance (0.44.0).
@@ -56,8 +57,9 @@ export function FamilyHome({ onManageAutopay }: { onManageAutopay: () => void })
   const q = trpc.portal.myFamily.useQuery();
   const payConfigQ = trpc.portal.payConfig.useQuery();
   const utils = trpc.useUtils();
-  /** Bill lines the parent has ticked to pay, by line id. Cleared once a payment goes through. */
-  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  /** Bill lines the parent has ticked to pay. Cleared once a payment goes through. */
+  const [picking, setPicking] = useState(NOTHING_PICKED);
+  const { picked } = picking;
 
   if (q.isLoading) return <div className="fam-empty">{t('status.connecting')}</div>;
   // A transient failure must not masquerade as "you have no family" (which tells them to call the office).
@@ -79,10 +81,7 @@ export function FamilyHome({ onManageAutopay }: { onManageAutopay: () => void })
       i.items.filter((it) => picked[it.id] && it.balanceCents > 0).map((it) => ({ itemId: it.id, label: `${kidName(fam, i.studentId)} · ${it.label}`, amountCents: it.balanceCents })),
     );
 
-  const onPaid = () => {
-    setPicked({});
-    void utils.portal.myFamily.invalidate();
-  };
+  const onPaid = () => void utils.portal.myFamily.invalidate();
 
   return (
     <motion.div variants={staggerContainer} initial="initial" animate="animate" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -171,7 +170,7 @@ export function FamilyHome({ onManageAutopay }: { onManageAutopay: () => void })
                             <li key={it.id}>
                               <label className={payable ? '' : 'is-muted'}>
                                 {payable && payConfigQ.data?.ready ? (
-                                  <input type="checkbox" checked={!!picked[it.id]} onChange={(e) => setPicked((p) => ({ ...p, [it.id]: e.target.checked }))} />
+                                  <input type="checkbox" checked={!!picked[it.id]} onChange={(e) => setPicking((s) => tickLine(s, it.id, e.target.checked))} />
                                 ) : (
                                   <span className="bill-dot" aria-hidden="true" />
                                 )}
@@ -190,12 +189,19 @@ export function FamilyHome({ onManageAutopay }: { onManageAutopay: () => void })
                 ))
               )}
               {/* Ticked something? Pay exactly that, instead of the whole balance. */}
-              {chosenFor(fam).length > 0 && payConfigQ.data?.ready && (
-                <div className="pay-picked glass-raised">
-                  <span>{t('family.chosenCount', { count: chosenFor(fam).length })}</span>
-                  <button type="button" className="link-btn" onClick={() => setPicked({})}>{t('common.clear')}</button>
-                  <PayNow familyId={fam.id} owedCents={fam.balance.owedCents} currency={data.currency} chosen={chosenFor(fam)} onPaid={onPaid} />
-                </div>
+              {payConfigQ.data?.ready && (
+                <PickedBills count={chosenFor(fam).length} justPaid={picking.paidFamilyId === fam.id} onClear={() => setPicking(NOTHING_PICKED)}>
+                  <PayNow
+                    familyId={fam.id}
+                    owedCents={fam.balance.owedCents}
+                    currency={data.currency}
+                    chosen={chosenFor(fam)}
+                    onPaid={() => {
+                      setPicking(pickedPaid(fam.id));
+                      onPaid();
+                    }}
+                  />
+                </PickedBills>
               )}
             </section>
 
