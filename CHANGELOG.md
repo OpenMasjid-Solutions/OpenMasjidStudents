@@ -35,6 +35,12 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
      §4a Phase 3 (attendance) is the work this line is heading toward — enrollment history first,
      because a register taken last term must not be reattributed by next term's rollover. -->
 
+- **Bills, autopay and reminders now follow your own clock.** They used to follow UTC, so in America autopay
+  could charge a card the evening before a bill was due, and a payment taken in the evening was dated tomorrow.
+  **Please open Settings → Your school and check your time zone.** Until you choose one, nothing changes.
+- **You can see whether your donation site and kiosk are connected.** Settings → Payments shows when each one
+  was last seen and whether tuition is showing there. Parents are sent to the right page to pay without you
+  typing its address. Both apps need an update to report this.
 - **Reaching the app over Tailscale now counts as being at the masjid.** An office connecting to the
   masjid's box through Tailscale was treated as coming from the internet, so the first admin account
   could not be created and the admin password was refused. A Tailscale device is now treated exactly
@@ -46,10 +52,6 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
   and you pressed Start again, everybody moved a second time. Now only the unfinished step runs again.
 - **A new school year withdraws only the children you can see on the leavers list.** A child ticked as
   leaving, and then given a different class, was still withdrawn.
-- **Clearing a fee or a number of days in Settings no longer saves it as zero.** An empty box goes back to
-  what was there, and a new number saves when you leave the box.
-- **Parents see the thank-you after paying for selected bills.** It used to disappear the moment the
-  payment went through, which looked as though nothing had happened.
 - **A family is no longer charged twice while a payment is on its way.** Bank payments take days to arrive.
   Until they do, the portal now says so instead of “Payment received”, offers no second payment, and autopay
   waits. Autopay also checks Stripe for payments it missed before it charges anyone.
@@ -59,6 +61,18 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 
 ### Also in this release
 
+- Clearing a fee or a number of days in Settings no longer saves it as zero. An empty box goes back to
+  what was there, and a new number saves when you leave the box.
+- Parents see the thank-you after paying for selected bills. It used to disappear the moment the
+  payment went through, which looked as though nothing had happened.
+- If your masjid has more than one Stripe account, the daily check now looks in all of them for tuition, and a
+  refund goes back through the account that took the payment. The first check looks back 35 days. If you typed
+  in a card payment by hand because it was missing, check that it is not there twice.
+- Tuition no longer shows on the donation site or kiosk until you have added a student.
+- Settings no longer says email works when it may not. It says ready, not set up, or not checked yet.
+- Admins can open the OpenMasjidOS dashboard from the account menu, and from the hints that mention it.
+- The app opens in the right colors straight away instead of flashing dark first.
+- The list of payments you can refund shows the date of each payment again.
 - **The bottom menu has six tabs instead of eight, each with its name on it.** Year view and Structure are
   now one tab, **Classes**, with a switch at the top: “This year” and “Years & classes”. Staff moved to
   **Settings → Team & access**. Nothing was removed.
@@ -93,8 +107,8 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 - If part of a payment is refunded in Stripe, or a family's bank questions a payment, the office gets a
   message saying what to do. Refunds made in Stripe are picked up from the first daily check after this
   update. For an older one, press Refund: the app sees the money already went back and only corrects the bill.
-- A payment taken by a different Stripe account, such as the donation site's, can be recorded as refunded
-  once you have refunded it there.
+- A payment taken by a Stripe account that is no longer in OpenMasjidOS can be recorded as refunded once you
+  have refunded it there.
 - The public inquiry page asks for an email address or a phone number before it sends. Without one it
   said “thank you” for an inquiry the madrasah never received. It and the website widget now also say so
   when sending fails.

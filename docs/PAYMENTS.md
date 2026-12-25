@@ -53,7 +53,20 @@ Only `payments/stripe.ts` imports the SDK. Everything else asks it for a client 
 **Switching accounts** (0.54.0): saved cards and Stripe Customers belong to the old account, so a switch
 deletes them and turns autopay off. `settings.stripeAccountSet` refuses with `CONFLICT` until that is
 confirmed, reconciles against the old account one last time, and puts the old choice back if the new keys do
-not load. A bank payment still settling on the old account has to be recorded by hand.
+not load. A bank payment still settling on the old account is found by the daily check once it arrives, as long
+as that account is still in OpenMasjidOS.
+
+**More than one account** (0.54.0, `tuitionAccounts`). Donations and Kiosk may charge through another account,
+so everything that READS Stripe looks in every account in the vault. CHARGING uses the chosen one alone.
+
+- **Reconciliation** keeps a cursor per account (`stripe_reconcile_cursor:<id>`). The single cursor from before
+  is adopted once by the charging account. An account seen for the first time is searched 35 days back.
+- **Refunds** go to the account that took the payment. The id on the payment is only where to look first;
+  Stripe decides.
+- **"Already paying?"** asks them all, and counts a payment in another account that went through in the last two
+  hours and is not recorded yet.
+- **An account that cannot be read** stops autopay only if it has ever held tuition (`stripe_tuition_seen:<id>`).
+  Otherwise a masjid's unrelated account with a bad key would stop tuition for good.
 
 ## 13.2 Pay now (parent, Elements)
 
@@ -83,7 +96,7 @@ looked at when it lands. Known limit: two card forms already open in two tabs ca
 
 - **Enroll**: a SetupIntent with `usage: off_session`, then the household toggles autopay on. The consent
   timestamp is stored.
-- **Reconcile first** (0.54.0): the 06:00 job is `reconcileThenAutopay`. A parent who paid and closed the tab
+- **Reconcile first** (0.54.0): the 06:00 job (the school's clock) is `reconcileThenAutopay`. A parent who paid and closed the tab
   is known only to Stripe, so charging first would bill them twice. If Stripe could not be fully read, nobody
   is charged that day; a family whose payment was found but could not be recorded is skipped.
 - **What is charged**: the sum of open invoice balances with `due_date <= today`, **capped at what the
@@ -122,9 +135,9 @@ re-opens the bill and the next morning's run would take it straight back. The pa
   derivation, as above; the office adds a one-off charge.
 - It starts from the first run after the update (`stripe_returns_from`). An older one is fixed by pressing
   Refund: `refundTransaction` asks Stripe first, sees the money already went back, and corrects the ledger only.
-- It sees only the Stripe account this app is connected to. Donations and Kiosk may use another, so a refund
-  there is recorded by the office: Refund answers `CONFLICT`, the screen asks whether it was already refunded,
-  and `alreadyReturned` is believed only when our own account has never heard of the payment.
+- It looks in every account in the vault. For a payment none of them knows (an account removed from
+  OpenMasjidOS), Refund answers `CONFLICT`, the screen asks whether it was already refunded, and
+  `alreadyReturned` is believed only because no account has heard of the payment.
 
 **A `carry_in` row can never be refunded** — it is not money this app took, and reversing it would re-open
 arrears the family does not owe. Refused in the engine, not merely hidden from the list.

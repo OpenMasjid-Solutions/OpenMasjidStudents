@@ -585,11 +585,9 @@ ordinary charge** through the existing charge procedures — admissions opens no
 > single answer off before approving, and the **admission date is stamped as today** rather than
 > asked for.
 >
-> **`admittedOn` is UTC-today, like every other date this app stamps** — `billing/invoices.ts`,
-> autopay and the scheduler all derive a day the same way. It is worth knowing that a masjid west of
-> UTC admitting a child late in the evening records tomorrow, and worth NOT fixing here: admissions
-> disagreeing with billing about what day it is would be exactly the §20 defect ("two places
-> disagreeing about the same rule"). If it is ever fixed it is fixed once, for the whole app.
+> **`admittedOn` is the school's own today** (0.54.0), like every other date this app stamps. It was the
+> UTC day until then, for the whole app at once, and was fixed the same way: `settings/dates.ts`
+> `localDay` is the one answer to "what day is it?" (§9).
 >
 > **ADMISSIONS FOLLOW THE SCHOOL FROM 0.52.0-dev.16**, which is Hasan's answer to "how are we going
 > to handle admissions to multiple schools… someone at the global level would select who manages
@@ -1047,13 +1045,15 @@ OpenMasjidStudents/
 │   │       │                             # admissionForm · convert · fees · readmission · text
 │   │       ├── schools/ structure/       # school scope · year rollover · audience (who a bulk action
 │   │       │                             # names) · blockers (what refuses a school/year delete)
-│   │       ├── settings/                 # settings store · dates (the one date edge) · testStudent
+│   │       ├── settings/                 # settings store · dates (the one date edge, and "today") · testStudent ·
+│   │       │                             #   connectedApps (what Donations and Kiosk last told us)
 │   │       ├── alerts/ mail/ audit/      # who hears about it · templates + senders · append-only trail
 │   │       ├── whatsapp/                 # index.ts (every gate) · numbers · templates · suspect
 │   │       ├── security/                 # origin.ts (§12.4) · rateLimit.ts
 │   │       ├── auth/                     # passwords · sessions · invites · usernames · firstRun ·
 │   │       │                             # tokens.ts (the one one-time-link token minter, §16)
-│   │       └── http/                     # basePath · manifest (the PWA manifest builder) · server (limits,
+│   │       └── http/                     # basePath · manifest (the PWA manifest builder) · appearance (the
+│   │       │                             #   dashboard's look, and the page shell) · server (limits,
 │   │       │                             #   JSON parsing, what a plain route's error says)
 │   │   └── test/                         # vitest: 92 files, 1,380+ tests, incl. the security matrix
 │   └── web/
@@ -1134,6 +1134,15 @@ Non-negotiable rules:
   router refuses anything `isIsoDay` rejects, because a due date of `lol` stores happily and is then never
   chased and never autopaid, and an unparseable payment date reaches SQLite as NULL and 500s in the office's
   face. A regex is not enough — `2026-13-45` has the right shape and is not a day.
+- **"TODAY" IS THE SCHOOL'S, AND `localDay` IS THE ONLY WAY TO ASK** (0.54.0). Every job ran at a UTC hour and
+  sixteen files each took the UTC day, so autopay in California charged the evening BEFORE a bill was due and
+  an evening payment was dated tomorrow. The zone is chosen in Settings → Your school (`time_zone`); unset, it
+  is the server's, which honors `TZ`. **Never `toISOString().slice(0, 10)` on an instant.** A day somebody
+  TYPED is stored at noon UTC and must not be converted: `storedDay` tells the two apart. The nightly jobs
+  are `payments/scheduler.ts` `DAILY_JOBS`, started by a one-minute look at the school's clock. Croner's own
+  `timezone` option is not used, because in the hour that repeats when clocks go back it can answer with a
+  time already past, or skip a 2 AM job. Each job runs at most once per school day and never for a day before
+  one it has done, so changing the zone cannot repeat a run; the ledger's own keys are the second guard.
 - **A student has ONE name column** (`students.full_name`). The Student ID prefix and the household label
   both DERIVE their piece of it at the point of use (`people/names.ts`) rather than storing a split, so one
   field stays authoritative. The Fabric contract still exposes `firstName` + `lastInitial` and still never
@@ -1536,7 +1545,11 @@ sync). The compose `image:` line is **digest-pinned per release** —
     "fee": { "enabled": true,
              "card": { "percentBps": 290, "fixedCents": 30 },
              "bank": { "percentBps": 80, "fixedCents": 0, "capCents": 500 } } }
-// "enabled": false (setup incomplete or external payments turned off by admin) → consumers hide the campaign
+// 0.54.0, additive. The request may carry, and the response may carry:
+//   request  "campaign": { "state": "live" | "hidden" | "none", "payUrl"?: "https://…" }
+//   response "stripeAccountId": "acct_…"   — an OpenMasjidOS VAULT id, never a key; absent = none chosen
+// "enabled": true ONLY when the admin's switch is on AND there is at least one active student → otherwise
+// consumers hide the campaign
 // allowAdvance: a parent may pay when NOTHING is due (a term up front, a Ramadan lump sum) — consumers
 // must offer the amount field at a zero balance, floored at minAmountCents. See the contract doc §11.0a.
 ```
@@ -2343,7 +2356,10 @@ must point at the same commit lineage. Commit messages per house style (`chore: 
   | what the onboarding message says, or the number it comes from | `people/onboarding.ts` |
   | a message reported sent that may not have arrived | `whatsapp/suspect.ts` |
   | which students a bulk action names (everyone, a course, a class), and the households behind them | `structure/audience.ts` — shared by mass-apply and the onboarding send |
-  | a date | `settings/dates.ts` |
+  | a date, what day it is, or the school's time zone | `settings/dates.ts`; when a nightly job runs is `payments/scheduler.ts` `DAILY_JOBS` |
+  | which Stripe account took a payment, or reading more than one | `payments/stripe.ts` `tuitionAccounts` |
+  | whether Donations or Kiosk is connected, or the page parents are sent to pay on | `settings/connectedApps.ts`, `settings/index.ts` `donationUrl` |
+  | whether email really works | `fabric/platform.ts` `mailStatus` |
   | the calendar or the roster tree | `structure/*`, `schools/index.ts` |
   | a screen that stutters, jitters or scrolls badly | `styles/shell.css`'s paint-cost block (§15) — count the `backdrop-filter` surfaces first, then `lib/money.ts` and `lib/scrollIdle.ts` |
   | which student fields exist, who may see one, whether it is the CHILD's or the HOUSEHOLD's, or what an office switched off | `people/fields.ts` (§5's medical wall, §9) |

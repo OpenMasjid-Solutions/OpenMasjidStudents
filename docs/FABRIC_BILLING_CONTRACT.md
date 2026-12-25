@@ -97,6 +97,27 @@ runs the card is already captured, so refusing the whole payment would strand a 
 outbox retrying the same error forever. `lines` is strict by contrast, because you build it from ids this
 app just gave you.
 
+### 11.0c Additive since v2 — 0.54.0: ONE ACCOUNT, AND WHO IS CONNECTED (no version bump, nothing breaks)
+
+| Field | Where | What it's for |
+| --- | --- | --- |
+| `stripeAccountId` | `info` response | The Stripe account the office chose for tuition, as an **OpenMasjidOS vault account id. Never a key.** Fetch that account's keys from the platform with your OWN secret (`GET /api/fabric/stripe?account=<id>`) and charge tuition there. Absent when none is chosen. |
+| `campaign` | `info` **request**, optional | What your own tuition campaign is doing: `live`, `hidden` or `none`. Send it with every `info` call. |
+| `campaign.payUrl` | `info` **request**, optional | Donations only: the public page where a parent pays tuition. |
+
+- **If you cannot get keys for `stripeAccountId`** (your app has no grant for it, or the platform refuses), keep
+  using the account you use today. Do not refuse the payment. A card reader is registered to one account, so
+  **a kiosk must not switch account by itself**: ask the masjid to register the reader on it first.
+- **Whichever account you charge, send its vault id** as `externalRef.stripeAccountId` in `record-payment`. It
+  is where a refund looks first. This app checks with Stripe before it refunds, so a wrong id cannot misdirect
+  money.
+- **`payUrl` is printed on parents' bills**, so it is dropped unless it is https on a public host name, with no
+  login, query string or fragment, and at most 300 characters. It is used while `state` is `live` and you have
+  called within 7 days. An address the office typed in Settings wins over it.
+- **A `campaign` this app cannot read is ignored**, never an error. Identity is the platform's
+  `X-OpenMasjid-Caller-App`, so nothing in the body says who you are.
+- `enabled` is now `false` until there is an active student. It used to be `true` on an empty install.
+
 ### 11.1 Transport (all four repos must agree)
 
 - Consumers (Donations, Kiosk) call the **OS broker**, never this app directly:
@@ -120,7 +141,11 @@ app just gave you.
     "fee": { "enabled": true,
              "card": { "percentBps": 290, "fixedCents": 30 },
              "bank": { "percentBps": 80, "fixedCents": 0, "capCents": 500 } } }
-// "enabled": false (setup incomplete or external payments turned off by admin) → consumers hide the campaign
+// 0.54.0, additive. The request may carry, and the response may carry:
+//   request  "campaign": { "state": "live" | "hidden" | "none", "payUrl"?: "https://…" }
+//   response "stripeAccountId": "acct_…"   — an OpenMasjidOS VAULT id, never a key; absent = none chosen
+// "enabled": true ONLY when the admin's switch is on AND there is at least one active student → otherwise
+// consumers hide the campaign
 ```
 
 **`fee` (added 0.51.0, additive — no version bump).** A madrasah may decide the payer covers the card
@@ -323,4 +348,4 @@ is not identifying, so this key breaks none of the rules below.
 
 ### 11.4 Reconciliation (this app's safety net — covers every channel)
 
-Daily job + on-demand "Reconcile now" button (finance): fetch keys via `GET ${OPENMASJID_BASE_URL}/api/fabric/stripe?account=<STRIPE_ACCOUNT>` (with our secret), list succeeded PaymentIntents where `metadata.purpose == "students-billing"` since the last cursor, and record any whose PI id isn't already an idempotency key — flagged `via: reconciliation`. Covers missed broker calls from Donations/Kiosk **and our own portal/autopay intents whose confirm-on-return never happened** — a browser closed mid-payment, a lost tunnel. (This said "missed webhooks" until 0.50.0. There is no webhook and never was: every payment reaches the ledger by one of four PULL paths — see CLAUDE.md §13.4.) It is also **the only thing that resolves an autopay run left `pending`** by an indeterminate confirm. The cursor is held back below anything that errored or is still settling, so nothing is skipped. The push paths are optimizations; **money is never lost**, only delayed.
+Daily job + on-demand "Reconcile now" button (finance): fetch keys via `GET ${OPENMASJID_BASE_URL}/api/fabric/stripe?account=<STRIPE_ACCOUNT>` (with our secret), list succeeded PaymentIntents where `metadata.purpose == "students-billing"` since the last cursor, **in every account in the vault, each with its own cursor** (0.54.0), and record any whose PI id isn't already an idempotency key — flagged `via: reconciliation`. Covers missed broker calls from Donations/Kiosk **and our own portal/autopay intents whose confirm-on-return never happened** — a browser closed mid-payment, a lost tunnel. (This said "missed webhooks" until 0.50.0. There is no webhook and never was: every payment reaches the ledger by one of four PULL paths — see CLAUDE.md §13.4.) It is also **the only thing that resolves an autopay run left `pending`** by an indeterminate confirm. The cursor is held back below anything that errored or is still settling, so nothing is skipped. The push paths are optimizations; **money is never lost**, only delayed.
