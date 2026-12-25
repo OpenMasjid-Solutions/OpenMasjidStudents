@@ -19,6 +19,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { TRPCError } from '@trpc/server';
+import { z } from 'zod';
 import { freshApp } from './harness';
 
 let app: Awaited<ReturnType<typeof freshApp>>;
@@ -36,6 +37,7 @@ beforeAll(async () => {
     nope: publicProcedure.query(() => {
       throw new TRPCError({ code: 'CONFLICT', message: 'Those lines have changed since this screen loaded.' });
     }),
+    days: publicProcedure.input(z.number().max(90)).query(() => 'ok'),
   });
   http = Fastify();
   await http.register(fastifyTRPCPlugin, {
@@ -63,6 +65,11 @@ describe('what an error says to the client', () => {
 
   it('leaves a deliberate refusal exactly as written', async () => {
     expect((await call('nope')).body).toContain('Those lines have changed since this screen loaded.');
+  });
+
+  it('puts a refused value in words, not as the validator’s JSON', async () => {
+    const { error } = (await http.inject({ method: 'GET', url: '/trpc/days?input=999' })).json();
+    expect(error.message).toBe('Number must be less than or equal to 90');
   });
 
   /** The app's real routers, so the formatter cannot later be broadened into scrubbing the sentences

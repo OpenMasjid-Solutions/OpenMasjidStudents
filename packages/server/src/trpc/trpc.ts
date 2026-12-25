@@ -11,6 +11,7 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import type { CreateFastifyContextOptions } from '@trpc/server/adapters/fastify';
 import { eq } from 'drizzle-orm';
+import { ZodError } from 'zod';
 import { classifyOrigin, isHttpsRequest, roleAllowedFromOrigin, type Origin } from '../security/origin';
 import { touchSession, sessionFromRequest, cookiePathFor, passwordChangeDue } from '../auth/sessions';
 import { mountFor } from '../http/basePath';
@@ -55,6 +56,10 @@ const t = initTRPC.context<Context>().create({
     // exactly the case where it would be wrong. It carries absolute paths and the original message,
     // which is the same thing the `message` below is being replaced to avoid.
     const { stack: _stack, ...data } = shape.data as Record<string, unknown>;
+    // A refused input arrives as a page of JSON. Its sentences are in there; show those.
+    if (error.cause instanceof ZodError) {
+      return { ...shape, data, message: [...new Set(error.cause.issues.map((i) => i.message))].join('. ') };
+    }
     if (error.code !== 'INTERNAL_SERVER_ERROR') return { ...shape, data };
     log.error('unhandled error in a procedure', { code: error.code, message: error.message });
     return { ...shape, data, message: 'Something went wrong at our end. Please try again.' };

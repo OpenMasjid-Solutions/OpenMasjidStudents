@@ -17,12 +17,28 @@
  * NOT IN DEV. Vite serves the app from memory there, and a worker sitting in front of that is a well-known
  * way to spend an afternoon debugging a page that will not update. `import.meta.env.PROD` keeps it to
  * builds, which is also the only place `public/sw.js` is served from.
+ *
+ * AND NOT AT AN ADDRESS THAT CANNOT HAVE A TRUSTED CERTIFICATE (0.54.0). On the masjid network the app is
+ * opened at something like `https://192.168.1.31:8445` behind OpenMasjidOS's own certificate. The admin can
+ * click past that warning for the page, but the browser refuses it for a worker script, whatever they
+ * clicked, and writes "An SSL certificate error occurred when fetching the script" to the console itself,
+ * where no `catch` can stop it. So the registration that can only fail is not attempted. The public address
+ * parents install from has a real certificate and is not affected.
  */
 import { withBase } from './base';
+
+/** No certificate authority signs a network address, a `.local` name or a bare machine name. Localhost is
+ *  let through because browsers trust it without one. */
+export function canTrustCertificate(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]') return true;
+  if (/^[\d.]+$/.test(hostname) || hostname.startsWith('[')) return false;
+  return hostname.includes('.') && !/\.(local|lan|home|internal|localdomain|home\.arpa)$/i.test(hostname);
+}
 
 export function registerServiceWorker(): void {
   if (!import.meta.env.PROD) return;
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  if (!canTrustCertificate(window.location.hostname)) return;
   // After load, so registering never competes with the first paint or the first data fetch on a phone.
   window.addEventListener('load', () => {
     // `withBase('/')` is "/" at the root and "/students/" behind the tunnel — already the directory the
