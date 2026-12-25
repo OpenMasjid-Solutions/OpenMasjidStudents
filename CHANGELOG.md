@@ -73,6 +73,20 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 - Admins can open the OpenMasjidOS dashboard from the account menu, and from the hints that mention it.
 - The app opens in the right colors straight away instead of flashing dark first.
 - The list of payments you can refund shows the date of each payment again.
+- Printed statements, invoices, family sheets and Student ID sheets fit the page. Long notes and names no longer
+  run off the edge, dates stay on one line, totals print once at the end, and a long table starts on the first
+  page instead of leaving it almost empty. The printed year view no longer starts with a blank page.
+- A very pale school color is darkened on printed pages so the headings can be read.
+- The app asks first before joining two households, changing what a staff member can do, changing the current
+  year or the currency, making invoices for everyone, sending reminders now, and putting back our wording.
+- When something fails, the app now says so. Some buttons used to do nothing at all. If the app cannot be
+  reached, it says to check your connection.
+- After a payment, the amount box on the parent portal shows what is still owed, not the old balance. Saving a
+  card no longer gets stuck, and the card form matches the light theme.
+- Plainer words: “Bill many students” instead of “Mass apply”, “Check for missing payments” instead of
+  “Reconcile now”, and “Cancel bill” instead of “Void”. The terms screen now says that per-term fees cannot be
+  billed yet; it used to say the opposite.
+- Buttons that are hard to undo are red, and every box can be read out by a screen reader.
 - **The bottom menu has six tabs instead of eight, each with its name on it.** Year view and Structure are
   now one tab, **Classes**, with a switch at the top: “This year” and “Years & classes”. Staff moved to
   **Settings → Team & access**. Nothing was removed.

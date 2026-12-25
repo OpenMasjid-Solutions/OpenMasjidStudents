@@ -1998,7 +1998,7 @@ look in step at runtime.
 OpenMasjidOS dashboard should not be able to tell they left it — and that includes the **`/admin` route
 tree**, not just the parent portal. Concretely: the same Tailwind v4 token architecture (`tokens.css`,
 `data-theme="dark|light"` flip — no hardcoded hex anywhere), the same ported glass component set, the same
-Motion spring presets, the same typography stack, the same emerald/gold palette, arch-topped-card motifs,
+Motion spring presets, the same typography stack, the same cyan palette with its five admin-chosen accents, arch-topped-card motifs,
 skeleton shimmer loaders, staggered grid entrances. The ported files (`tokens.css`, `app.css`, `glass.css`,
 `Glyphs.tsx`) are kept **structurally identical to upstream** so theme fixes re-sync cleanly — every
 deviation goes in `shell.css` / `admin.css` instead, and anything that must differ carries a one-line comment
