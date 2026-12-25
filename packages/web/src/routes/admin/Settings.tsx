@@ -9,6 +9,7 @@ import { Trash2, Send } from 'lucide-react';
 import { fadeRise } from '../../lib/motion';
 import { formatUsPhone, telHref } from '../../lib/phone';
 import { formatMoney } from '../../lib/money';
+import { numberBoxChange } from '../../lib/numberBox';
 import { trpc, type RouterOutputs } from '../../lib/trpc';
 import { WhatsAppSettings } from '../../components/WhatsAppSettings';
 import { StudentFieldsSettings } from '../../components/StudentFieldsSettings';
@@ -39,6 +40,27 @@ type OnboardingKey = RouterOutputs['settings']['onboardingTextGet']['keys'][numb
 // inquiry before they are a record — and because the two screens are worked in the same sitting.
 const TABS = ['school', 'students', 'admissions', 'documents', 'messages', 'payments'] as const;
 type Tab = (typeof TABS)[number];
+
+/** A number setting, saved on leaving the box. Cleared, it goes back to what is saved. */
+function NumberBox({ id, min, max, saved, scale = 1, shown = String(saved / scale), onSave }: { id: string; min: number; max: number; saved: number; scale?: number; shown?: string; onSave: (n: number) => void }) {
+  return (
+    <input
+      key={saved}
+      id={id}
+      className="input glass-inset"
+      type="number"
+      step={1 / scale}
+      min={min}
+      max={max}
+      defaultValue={shown}
+      onBlur={(e) => {
+        const next = numberBoxChange(e.target.value, saved, scale);
+        if (next === null) e.target.value = shown;
+        else onSave(next);
+      }}
+    />
+  );
+}
 
 export function Settings() {
   const { t } = useTranslation();
@@ -273,11 +295,8 @@ export function Settings() {
 
   async function saveFee(patch: { enabled?: boolean; cardPercentBps?: number; cardFixedCents?: number; bankEnabled?: boolean }) {
     setFeeMsg(null);
-    // Same guard as the past-due numbers: a box mid-edit is NaN, and the server would rightly refuse it.
-    const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => typeof v !== 'number' || Number.isFinite(v)));
-    if (!Object.keys(clean).length) return;
     try {
-      await setFee.mutateAsync(clean);
+      await setFee.mutateAsync(patch);
       await utils.settings.processingFeeGet.invalidate();
     } catch (e) {
       setFeeMsg((e as Error).message);
@@ -286,12 +305,12 @@ export function Settings() {
 
   async function savePastDue(patch: { parentEmails?: boolean; graceDays?: number; everyDays?: number }) {
     setPastDueMsg(null);
-    // The number inputs fire on every keystroke, and an empty box reads as NaN — the server would refuse
-    // it, so drop it here rather than showing a validation error for a field mid-edit.
-    const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => typeof v !== 'number' || Number.isFinite(v)));
-    if (!Object.keys(clean).length) return;
-    await setPastDueCfg.mutateAsync(clean);
-    await utils.settings.pastDueGet.invalidate();
+    try {
+      await setPastDueCfg.mutateAsync(patch);
+      await utils.settings.pastDueGet.invalidate();
+    } catch (e) {
+      setPastDueMsg((e as Error).message);
+    }
   }
 
   async function runPastDueNow() {
@@ -787,28 +806,12 @@ export function Settings() {
             <div className="inline-form glass-inset">
               <div className="field" style={{ flex: '0 1 9rem' }}>
                 <label className="label" htmlFor="pd-grace">{t('settings.pastDueGrace')}</label>
-                <input
-                  id="pd-grace"
-                  className="input glass-inset"
-                  type="number"
-                  min={0}
-                  max={90}
-                  value={pastDue.data.graceDays}
-                  onChange={(e) => void savePastDue({ graceDays: Number(e.target.value) })}
-                />
+                <NumberBox id="pd-grace" min={0} max={90} saved={pastDue.data.graceDays} onSave={(graceDays) => void savePastDue({ graceDays })} />
                 <span className="hint">{t('settings.pastDueGraceHint')}</span>
               </div>
               <div className="field" style={{ flex: '0 1 9rem' }}>
                 <label className="label" htmlFor="pd-every">{t('settings.pastDueEvery')}</label>
-                <input
-                  id="pd-every"
-                  className="input glass-inset"
-                  type="number"
-                  min={1}
-                  max={90}
-                  value={pastDue.data.everyDays}
-                  onChange={(e) => void savePastDue({ everyDays: Number(e.target.value) })}
-                />
+                <NumberBox id="pd-every" min={1} max={90} saved={pastDue.data.everyDays} onSave={(everyDays) => void savePastDue({ everyDays })} />
                 <span className="hint">{t('settings.pastDueEveryHint')}</span>
               </div>
               {/* Runs the same job the scheduler runs, ignoring only the cadence — a person pressed it. */}
@@ -1025,30 +1028,12 @@ export function Settings() {
                 <div className="inline-form glass-inset">
                   <div className="field" style={{ flex: '0 1 9rem' }}>
                     <label className="label" htmlFor="fee-card-pct">{t('settings.feeCardPct')}</label>
-                    <input
-                      id="fee-card-pct"
-                      className="input glass-inset"
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      max={10}
-                      value={(feeCfg.data.cardPercentBps / 100).toString()}
-                      onChange={(e) => void saveFee({ cardPercentBps: Math.round(Number(e.target.value) * 100) })}
-                    />
+                    <NumberBox id="fee-card-pct" min={0} max={10} scale={100} saved={feeCfg.data.cardPercentBps} onSave={(cardPercentBps) => void saveFee({ cardPercentBps })} />
                     <span className="hint">{t('settings.feePctHint')}</span>
                   </div>
                   <div className="field" style={{ flex: '0 1 9rem' }}>
                     <label className="label" htmlFor="fee-card-fixed">{t('settings.feeCardFixed')}</label>
-                    <input
-                      id="fee-card-fixed"
-                      className="input glass-inset"
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      max={10}
-                      value={(feeCfg.data.cardFixedCents / 100).toFixed(2)}
-                      onChange={(e) => void saveFee({ cardFixedCents: Math.round(Number(e.target.value) * 100) })}
-                    />
+                    <NumberBox id="fee-card-fixed" min={0} max={10} scale={100} saved={feeCfg.data.cardFixedCents} shown={(feeCfg.data.cardFixedCents / 100).toFixed(2)} onSave={(cardFixedCents) => void saveFee({ cardFixedCents })} />
                     <span className="hint">{t('settings.feeFixedHint')}</span>
                   </div>
                 </div>
