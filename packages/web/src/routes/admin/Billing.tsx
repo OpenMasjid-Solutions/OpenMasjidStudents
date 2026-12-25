@@ -520,6 +520,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
               <button type="button" className="btn btn--ghost" disabled={runAuto.isPending} onClick={runAutoNow}>{runAuto.isPending ? t('billing.autoRunning') : t('billing.autoRunNow')}</button>
             </div>
             <p className="hint">{t('billing.autoHint')}</p>
+            {auto.data.enabled && auto.data.needsYear.length > 0 && <div className="notice notice--warn" style={{ marginBlockStart: '0.5rem' }}>{t('billing.autoNeedsYear', { schools: auto.data.needsYear.join(', ') })}</div>}
             {auto.data.lastPeriodKey && <p className="hint">{t('billing.autoLast', { period: auto.data.lastPeriodKey })}</p>}
             {autoMsg && <div className="notice" style={{ marginBlockStart: '0.5rem' }}>{autoMsg}</div>}
           </div>

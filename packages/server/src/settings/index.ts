@@ -34,7 +34,9 @@ export const SETTING_KEYS = {
   autoInvoice: 'auto_invoice', // '1' → generate each month's invoices on a schedule (default OFF).
   autoInvoiceDay: 'auto_invoice_day', // day of month (1-28+) to generate on; clamped to the month.
   autoInvoiceDueDay: 'auto_invoice_due_day', // optional day of month to set as the invoice due date.
-  autoInvoiceLast: 'auto_invoice_last', // the last periodKey generated — the job's own idempotency.
+  // The last periodKey generated — the job's own idempotency. Suffixed `:<schoolId>` since 0.54.0, because
+  // each school has its own calendar; the bare key is what older versions wrote for all of them.
+  autoInvoiceLast: 'auto_invoice_last',
   // What an invoice is CALLED, as a template with [month]/[year] tags (0.48.0). One place, so the office
   // writes their wording once and the manual form and the nightly job cannot disagree about it.
   invoiceLabel: 'invoice_label',
@@ -179,11 +181,6 @@ export function setAutoInvoice(cfg: { enabled?: boolean; day?: number; dueDay?: 
   if (cfg.enabled !== undefined) setSetting(SETTING_KEYS.autoInvoice, cfg.enabled ? '1' : '0');
   if (cfg.day !== undefined) setSetting(SETTING_KEYS.autoInvoiceDay, String(cfg.day));
   if (cfg.dueDay !== undefined) setSetting(SETTING_KEYS.autoInvoiceDueDay, cfg.dueDay === null ? '' : String(cfg.dueDay));
-}
-
-/** The last period the job generated, for the UI to show. */
-export function getAutoInvoiceLast(): string | null {
-  return getSetting(SETTING_KEYS.autoInvoiceLast);
 }
 
 /**

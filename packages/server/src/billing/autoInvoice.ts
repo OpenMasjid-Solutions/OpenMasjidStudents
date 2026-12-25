@@ -5,7 +5,8 @@
  *
  * Four things make this safe to leave running unattended:
  *
- * 1. **It only bills months inside the configured school year.** A madrasa year usually skips the
+ * 1. **It only bills months inside the school year OF THE SCHOOL THE CHILD ATTENDS** (one calendar per
+ *    school, 0.47.0; until 0.54.0 this job picked any one of them and billed every child by it). A madrasa year usually skips the
  *    summer; a blind "generate every month" would quietly bill tuition for months nobody teaches.
  *    With no school year configured (or one missing its start year) it does nothing and says why —
  *    silence would look identical to "working fine".
@@ -20,9 +21,10 @@
  *
  * The day is clamped to the length of the month, so "the 31st" works in February.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
-import { schoolYears } from '../db/schema';
+import { schoolYears, students } from '../db/schema';
+import { listSchools } from '../schools';
 import { generateForPeriod } from './invoices';
 import { schoolYearMonths } from './schoolYear';
 import { getSetting, setSetting, SETTING_KEYS, getAutoInvoice, getBillingStartPeriod, getInvoiceLabelTemplate } from '../settings';
@@ -51,6 +53,27 @@ function daysInMonth(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 }
 
+/** Schools the job answers for: every active one, and any other that still has children in it. */
+function billedSchools() {
+  const attended = new Set(db.selectDistinct({ id: students.schoolId }).from(students).where(eq(students.status, 'active')).all().map((s) => s.id));
+  return listSchools(true)
+    .filter((s) => s.status === 'active' || attended.has(s.id))
+    .map((s) => ({ ...s, hasStudents: attended.has(s.id), year: db.select().from(schoolYears).where(and(eq(schoolYears.schoolId, s.id), eq(schoolYears.isCurrent, true))).get() }));
+}
+
+/** Schools with children in them and no calendar to bill by, by name: nobody there is billed automatically. */
+export function schoolsWithoutCalendar(): string[] {
+  return billedSchools().filter((s) => s.hasStudents && s.year?.startYear == null).map((s) => s.name);
+}
+
+const lastKey = (schoolId: string) => `${SETTING_KEYS.autoInvoiceLast}:${schoolId}`;
+const lastFor = (schoolId: string) => getSetting(lastKey(schoolId)) ?? getSetting(SETTING_KEYS.autoInvoiceLast);
+
+/** The most recent period the job generated for any school, for the UI to show. */
+export function autoInvoiceLast(): string | null {
+  return listSchools(true).map((s) => lastFor(s.id)).filter((v): v is string => !!v).sort().at(-1) ?? null;
+}
+
 /**
  * Generate the current month's invoices if the schedule says it is due and it has not happened yet.
  * `today` is injectable so the behavior is testable without waiting for a calendar.
@@ -59,21 +82,22 @@ export function runAutoInvoice(today = new Date()): AutoInvoiceResult {
   const cfg = getAutoInvoice();
   if (!cfg.enabled) return { ran: false, reason: 'disabled' };
 
-  const year = db.select().from(schoolYears).where(eq(schoolYears.isCurrent, true)).get();
-  if (!year) {
-    log.warn('auto invoicing is on but no school year is current — nothing generated');
-    return { ran: false, reason: 'no_school_year' };
-  }
-  if (year.startYear == null) {
-    log.warn('auto invoicing is on but the current school year has no start year — nothing generated');
-    return { ran: false, reason: 'needs_start_year' };
-  }
-
   const periodKey = periodKeyOf(today);
-  // Only bill a month the school year actually covers.
-  const months = schoolYearMonths(year.startYear, year.startMonth, year.endMonth);
-  const month = months.find((m) => m.periodKey === periodKey);
-  if (!month) return { ran: false, reason: 'outside_school_year', periodKey };
+  // Each school against its OWN calendar: a hifz program may run through a summer the maktab does not.
+  const schools = billedSchools().map((s) => {
+    let reason: AutoInvoiceResult['reason'];
+    if (!s.year) reason = 'no_school_year';
+    else if (s.year.startYear == null) reason = 'needs_start_year';
+    else if (!schoolYearMonths(s.year.startYear, s.year.startMonth, s.year.endMonth).some((m) => m.periodKey === periodKey)) reason = 'outside_school_year';
+    return { id: s.id, reason };
+  });
+  const missing = schoolsWithoutCalendar();
+  if (missing.length) log.warn('auto invoicing is on but a school has no usable current year — nobody there is billed', { schools: missing.length });
+  const teaching = schools.filter((s) => !s.reason);
+  if (!teaching.length) {
+    const reason = schools[0]?.reason ?? 'no_school_year';
+    return reason === 'outside_school_year' ? { ran: false, reason, periodKey } : { ran: false, reason };
+  }
 
   // A school that went live mid-year carries the earlier months as one figure per child; billing them
   // again would charge the same arrears twice. Normally moot (the floor is in the past), but an office
@@ -85,27 +109,29 @@ export function runAutoInvoice(today = new Date()): AutoInvoiceResult {
   const dueDay = Math.min(cfg.day, daysInMonth(today));
   if (today.getDate() < dueDay) return { ran: false, reason: 'too_early', periodKey };
 
-  if (getSetting(SETTING_KEYS.autoInvoiceLast) === periodKey) return { ran: false, reason: 'already_done', periodKey };
+  const due = teaching.filter((s) => lastFor(s.id) !== periodKey).map((s) => s.id);
+  if (!due.length) return { ran: false, reason: 'already_done', periodKey };
 
   // The office's own wording, from the one template both this job and the manual form read (0.48.0).
   // Hardcoded here until then, which meant an office that renamed their invoices by hand every month got
   // a differently-worded one on any month the job ran.
   const label = resolveInvoiceLabel(getInvoiceLabelTemplate(), periodKey);
   const dueDate = cfg.dueDay
-    ? `${month.year}-${String(month.month).padStart(2, '0')}-${String(Math.min(cfg.dueDay, daysInMonth(today))).padStart(2, '0')}`
+    ? `${periodKey}-${String(Math.min(cfg.dueDay, daysInMonth(today))).padStart(2, '0')}`
     : null;
 
-  const r = generateForPeriod({ periodKey, label, dueDate, periodKind: 'month' });
+  const r = generateForPeriod({ periodKey, label, dueDate, periodKind: 'month' }, due);
   // Mark the period done only AFTER a successful pass, so a throw leaves it to be retried tomorrow.
-  setSetting(SETTING_KEYS.autoInvoiceLast, periodKey);
+  for (const id of due) setSetting(lastKey(id), periodKey);
   log.info('auto-generated invoices', { periodKey, created: r.created });
   // Tell whoever asked to be told: this job runs at 2am and bills every family, and until now the only
   // trace of it was a line in the container log.
+  // A count, a month and a school name — no family in any of them, so the two texts are the same here.
+  const text = `${r.created} invoice(s) were generated automatically for ${label}.${missing.length ? ` Nobody was billed in ${missing.join(', ')}: set a current school year there first.` : ''}`;
   void alertStaff('invoices-generated', {
     title: 'This month’s invoices were generated',
-    // A count and a month name — no family in either, so the two texts are the same here.
-    text: `${r.created} invoice(s) were generated automatically for ${label}.`,
-    publicText: `${r.created} invoice(s) were generated automatically for ${label}.`,
+    text,
+    publicText: text,
   });
   return { ran: true, periodKey, created: r.created };
 }

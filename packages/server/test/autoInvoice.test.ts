@@ -9,8 +9,9 @@
  * than skipped, because a container that was off on the 1st must not cost the madrasa a month of fees.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { eq, ne } from 'drizzle-orm';
 import { freshApp, makeCtx } from './harness';
-import { families, students, feePlans, studentFees, invoices, invoiceItems, payments, paymentAllocations, charges, chargeItems, schoolYears, settings } from '../src/db/schema';
+import { families, students, feePlans, studentFees, invoices, invoiceItems, payments, paymentAllocations, charges, chargeItems, schoolYears, schools, settings } from '../src/db/schema';
 import type { Role } from '../src/db/schema';
 
 let app: Awaited<ReturnType<typeof freshApp>>;
@@ -27,6 +28,7 @@ beforeAll(async () => {
 beforeEach(() => {
   const { db } = app.dbmod;
   for (const t of [paymentAllocations, payments, charges, chargeItems, invoiceItems, invoices, studentFees, students, feePlans, families, schoolYears, settings]) db.delete(t).run();
+  db.delete(schools).where(ne(schools.id, 'sch_default')).run();
 });
 
 /** A family with one billable student, and an Apr→Mar 2026 school year set current. */
@@ -144,6 +146,54 @@ describe('when enabled', () => {
     const lines = app.dbmod.db.select().from(invoiceItems).all();
     expect(lines.some((l) => l.description.includes('Tuition'))).toBe(true);
     expect(lines.some((l) => l.description.includes('Term fee'))).toBe(false);
+  });
+});
+
+describe('two schools on different calendars', () => {
+  beforeEach(() => settingsMod.setAutoInvoice({ enabled: true, day: 1 }));
+
+  /** A maktab on Sep→Jun (Yusuf) beside a hifz program that also teaches the summer (Bilal). */
+  async function twoSchools(hifzYear = true) {
+    const { admin } = await seed({ withYear: false });
+    const { db } = app.dbmod;
+    const ts = new Date();
+    db.insert(schools).values({ id: 'sch_hifz', name: 'Hifz program', sortOrder: 9, status: 'active', createdAt: ts, updatedAt: ts }).run();
+    await admin.structure.schoolYearCreate({ label: '2026–2027', startYear: 2026, startMonth: 9, endMonth: 6, makeCurrent: true, schoolId: 'sch_default' });
+    if (hifzYear) await admin.structure.schoolYearCreate({ label: '2026–2027', startYear: 2026, startMonth: 4, endMonth: 3, makeCurrent: true, schoolId: 'sch_hifz' });
+    const fam = await admin.people.familyCreate({ name: 'Farooqi' });
+    const s = await admin.people.studentCreate({ familyId: fam.id, fullName: 'Bilal Farooqi', feePlanId: db.select().from(feePlans).get()!.id });
+    db.update(students).set({ schoolId: 'sch_hifz' }).where(eq(students.id, s.id)).run();
+    return admin;
+  }
+  const billed = () =>
+    app.dbmod.db.select({ name: students.fullName, period: invoices.periodKey }).from(invoices).innerJoin(students, eq(students.id, invoices.studentId)).all().map((r) => `${r.name} ${r.period}`).sort();
+
+  it('bills each child by their own school’s year', async () => {
+    await twoSchools();
+    expect(auto.runAutoInvoice(JULY_15)).toMatchObject({ ran: true, created: 1 });
+    expect(billed()).toEqual(['Bilal Farooqi 2026-07']); // the maktab is on its summer break
+    expect(auto.runAutoInvoice(new Date(2026, 8, 5))).toMatchObject({ ran: true, created: 2 });
+    expect(billed()).toEqual(['Bilal Farooqi 2026-07', 'Bilal Farooqi 2026-09', 'Yusuf Ismail 2026-09']);
+    expect(auto.runAutoInvoice(new Date(2026, 8, 6))).toMatchObject({ ran: false, reason: 'already_done' });
+  });
+
+  it('names a school with children and no year, and catches it up once it has one', async () => {
+    const admin = await twoSchools(false);
+    const sept = new Date(2026, 8, 5);
+    expect(auto.runAutoInvoice(sept)).toMatchObject({ ran: true, created: 1 });
+    expect(billed()).toEqual(['Yusuf Ismail 2026-09']);
+    expect((await caller('finance').billing.autoInvoiceGet()).needsYear).toEqual(['Hifz program']);
+
+    await admin.structure.schoolYearCreate({ label: '2026–2027', startYear: 2026, startMonth: 4, endMonth: 3, makeCurrent: true, schoolId: 'sch_hifz' });
+    expect(auto.runAutoInvoice(sept)).toMatchObject({ ran: true, created: 1 });
+    expect(billed()).toEqual(['Bilal Farooqi 2026-09', 'Yusuf Ismail 2026-09']);
+    expect(await caller('finance').billing.autoInvoiceGet()).toMatchObject({ needsYear: [], lastPeriodKey: '2026-09' });
+  });
+
+  it('does not run again for a month an older version already did', async () => {
+    await twoSchools();
+    settingsMod.setSetting('auto_invoice_last', '2026-09');
+    expect(auto.runAutoInvoice(new Date(2026, 8, 5))).toMatchObject({ ran: false, reason: 'already_done' });
   });
 });
 

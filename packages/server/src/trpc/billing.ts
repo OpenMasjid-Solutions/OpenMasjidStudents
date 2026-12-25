@@ -41,7 +41,6 @@ import {
   YEAR_VIEW_COLUMNS,
   getAutoInvoice,
   setAutoInvoice,
-  getAutoInvoiceLast,
   getBillingStartPeriod,
   setBillingStartPeriod,
   getMidYearDoneAt,
@@ -49,7 +48,7 @@ import {
   getInvoiceLabelTemplate,
   setInvoiceLabelTemplate,
 } from '../settings';
-import { runAutoInvoice } from '../billing/autoInvoice';
+import { autoInvoiceLast, runAutoInvoice, schoolsWithoutCalendar } from '../billing/autoInvoice';
 import { relationKind, dedupeNumbers, type RelationKind } from '../people/relations';
 import { alertStaff, studentName } from '../alerts';
 import { resolveSchoolScope } from '../schools';
@@ -622,7 +621,7 @@ export const billingRouter = router({
     }),
 
   /** The auto-generate schedule, and when it last ran. */
-  autoInvoiceGet: adminOrFinanceProcedure.query(() => ({ ...getAutoInvoice(), lastPeriodKey: getAutoInvoiceLast() })),
+  autoInvoiceGet: adminOrFinanceProcedure.query(() => ({ ...getAutoInvoice(), lastPeriodKey: autoInvoiceLast(), needsYear: schoolsWithoutCalendar() })),
 
   /** Turn monthly auto-generation on/off and choose the day. Admin-only: it starts billing every
    *  family on its own, which is a policy decision, not a day-to-day finance action. */

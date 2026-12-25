@@ -1250,6 +1250,7 @@
     "autoWhy_disabled": "Automatic generation is off.",
     "autoWhy_no_school_year": "No school year is set as current — set one up under Structure first.",
     "autoWhy_needs_start_year": "The current school year has no starting calendar year, so its months can’t be worked out. Add one under Structure.",
+    "autoNeedsYear": "Nobody is billed automatically in: {{schools}}. Set a current school year with a starting year for it under Structure.",
     "autoWhy_outside_school_year": "This month isn’t part of the current school year, so nothing was billed.",
     "autoWhy_too_early": "Not yet — it runs on the day you chose.",
     "autoWhy_already_done": "This month’s invoices have already been generated.",

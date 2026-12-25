@@ -240,9 +240,10 @@ export function generateForFamily(familyId: string, opts: GenerateOpts): { creat
   return { created, invoiceIds };
 }
 
-/** Generate invoices for every active student who has something to bill. Returns how many were created. */
-export function generateForPeriod(opts: GenerateOpts): { created: number } {
-  const kids = db.select({ id: students.id }).from(students).where(eq(students.status, 'active')).all();
+/** Generate invoices for every active student who has something to bill, or only those of `schoolIds`.
+ *  Returns how many were created. */
+export function generateForPeriod(opts: GenerateOpts, schoolIds?: string[]): { created: number } {
+  const kids = db.select({ id: students.id }).from(students).where(and(eq(students.status, 'active'), schoolIds ? inArray(students.schoolId, schoolIds) : undefined)).all();
   const fresh: string[] = [];
   for (const k of kids) {
     const r = generateForStudent(k.id, opts);
