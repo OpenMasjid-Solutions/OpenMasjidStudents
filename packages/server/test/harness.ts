@@ -9,8 +9,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-export async function freshApp(opts: { fabric?: boolean; publicUrl?: string } = {}) {
-  const dataDir = mkdtempSync(path.join(tmpdir(), 'omos-students-test-'));
+export async function freshApp(opts: { fabric?: boolean; publicUrl?: string; /** An earlier run's folder, to test a restart. */ dataDir?: string } = {}) {
+  const dataDir = opts.dataDir ?? mkdtempSync(path.join(tmpdir(), 'omos-students-test-'));
   process.env.DATA_DIR = dataDir;
   process.env.OPENMASJID_BASE_URL = opts.fabric ? 'http://platform.test' : '';
   process.env.OPENMASJID_APP_SECRET = opts.fabric ? 'test-secret' : '';

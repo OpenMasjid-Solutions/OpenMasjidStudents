@@ -10,6 +10,7 @@ import { fadeRise, staggerContainer, staggerItem } from '../../lib/motion';
 import { trpc } from '../../lib/trpc';
 import { type Section } from '../../components/Dock';
 import { useWindows } from '../../components/Windows';
+import { ConsentCheck } from '../../components/ConsentCheck';
 
 /** A once-per-install screen, so it stays out of the bundle until somebody presses the button — the same
  *  treatment the go-live wizard and What's new get. */
@@ -60,6 +61,8 @@ export function Dashboard({ onNavigate }: { onNavigate: (s: Section) => void }) 
   return (
     <div className="page">
       <div className="admin-header"><h1 className="page-title" style={{ fontSize: '1.6rem' }}>{t('dashboard.title')}</h1></div>
+
+      <ConsentCheck />
 
       {needsSetup ? (
         <motion.div className="glass setup-cta" variants={fadeRise} initial="initial" animate="animate">

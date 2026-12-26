@@ -71,7 +71,7 @@ export function StudentRecord({ studentId, readOnly = false }: { studentId: stri
     if (Object.keys(changes).length === 0) return;
     try {
       await save.mutateAsync({ id: studentId, fields: changes });
-      await Promise.all([utils.people.studentGet.invalidate({ id: studentId }), utils.people.familyGet.invalidate()]);
+      await Promise.all([utils.people.studentGet.invalidate({ id: studentId }), utils.people.familyGet.invalidate(), utils.admissions.consentCheck.invalidate()]);
       setSaved(true);
     } catch (e) {
       setErr((e as Error).message);

@@ -179,6 +179,9 @@ and `updated_at` wherever a row is ever updated.
   So `LegacyInquiryState` exists as a READ-only type, `AnyInquiryState` is what an event row is typed
   as, and `NEXT_STATES` keeps entries for the three removed keys so a hand-edited row or a restored
   mid-upgrade backup is workable rather than a crash on every board render.
+- **Migration 0046 lists whose medical consent to check, and changes no student** (0.54.0). Older versions saved a
+  parent's "No" as "Yes". The list is written once, at the upgrade, into the `consent_check_students` setting: later
+  the same mismatch can be an office rightly changing its own record. `consent_check_dismissed` holds who was checked.
 - **A declined inquiry can be reopened, and any inquiry can be erased for good** (0.52.0-dev.11).
   Retaining every refusal forever was a choice, not a requirement, and it is wrong for what a public
   form actually collects — test rows, duplicates, abuse. `admissions.remove` is admin-only, refused on

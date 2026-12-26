@@ -59,6 +59,7 @@ import {
 } from '../admissions/admissionForm';
 import { resolveEnrollmentFee } from '../admissions/fees';
 import { isIsoDay } from '../settings/dates';
+import { enabledFieldKeys } from '../people/fields';
 import {
   ADMISSIONS_TEXT_CAP,
   SETTING_KEYS,
@@ -136,25 +137,29 @@ function requireInquiry(id: string, ctx?: { session?: { userId?: string | null }
   return row;
 }
 
+const savedIds = (key: string) => JSON.parse(getSetting(key) || '[]') as string[];
+
 /**
  * Children whose record says YES to emergency medical consent where their parent answered NO.
  *
- * Until 0.54.0 the admission form saved every "No" as "Yes". Nothing here changes a record: a madrasah may
- * have asked the family since, so a person has to check each one. The parent's own answer is still on the
- * inquiry, which is what makes the affected children findable at all.
+ * Until 0.54.0 the admission form saved every "No" as "Yes". Migration 0046 listed the children it had
+ * happened to, once, at the upgrade. Nothing here changes a record: a madrasah may have asked the family
+ * since, so a person has to check each one. Correcting a record or marking it checked takes the child off.
+ *
+ * Empty while the office has the consent question switched off: the record shows nobody the answer then, so
+ * there is nothing to check or correct. The children are listed again if it is switched back on.
  */
 function consentToCheck(ctx: Parameters<typeof scopeIds>[0]): { id: string; fullName: string }[] {
+  if (!enabledFieldKeys().includes('medicalConsent')) return [];
   const ids = scopeIds(ctx);
-  const dismissed = new Set<string>(JSON.parse(getSetting(SETTING_KEYS.consentCheckDismissed) || '[]') as string[]);
+  const checked = new Set(savedIds(SETTING_KEYS.consentCheckDismissed));
+  const affected = savedIds(SETTING_KEYS.consentCheckStudents).filter((id) => !checked.has(id));
   return db
-    .select({ id: students.id, fullName: students.fullName, answers: inquiries.submittedPayload })
-    .from(inquiries)
-    .innerJoin(students, eq(students.id, inquiries.studentId))
-    .where(and(eq(students.medicalConsent, true), ids ? inArray(students.schoolId, ids) : undefined))
+    .select({ id: students.id, fullName: students.fullName })
+    .from(students)
+    .where(and(inArray(students.id, affected), eq(students.medicalConsent, true), ids ? inArray(students.schoolId, ids) : undefined))
     .orderBy(asc(students.fullName))
-    .all()
-    .filter((s) => s.answers?.medicalConsent === 'no' && !dismissed.has(s.id))
-    .map(({ id, fullName }) => ({ id, fullName }));
+    .all();
 }
 
 export const admissionsRouter = router({
@@ -163,8 +168,7 @@ export const admissionsRouter = router({
   /** "I have checked these." Remembers the children, and changes nothing on their records. */
   consentCheckDismiss: adminProcedure.input(z.object({ ids: z.array(ID).max(5000) })).mutation(({ ctx, input }) => {
     const mine = consentToCheck(ctx).map((s) => s.id).filter((id) => input.ids.includes(id));
-    const before = JSON.parse(getSetting(SETTING_KEYS.consentCheckDismissed) || '[]') as string[];
-    setSetting(SETTING_KEYS.consentCheckDismissed, JSON.stringify([...before, ...mine]));
+    setSetting(SETTING_KEYS.consentCheckDismissed, JSON.stringify([...savedIds(SETTING_KEYS.consentCheckDismissed), ...mine]));
     audit(auditActor(ctx), 'admissions.consentCheckDismiss', { entity: 'settings', detail: { count: mine.length } });
     return { ok: true as const };
   }),

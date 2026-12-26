@@ -46,8 +46,9 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
   could not be created and the admin password was refused. A Tailscale device is now treated exactly
   like one on the masjid's own Wi-Fi.
 - **A parent who answers “No” to emergency medical consent is now recorded as “No”.** The admission form
-  saved every answer to that question as “Yes”. This fixes new admissions only. **If your madrasah asks
-  this question, please check the answers already saved against what each family told you.**
+  saved every answer to that question as “Yes”. We have not changed any saved record. **If any of your
+  students are affected, a notice on the Dashboard lists them. Please open each one, check with the family,
+  and correct the record.**
 - **Starting a new school year twice no longer moves children up two classes.** If the last step failed
   and you pressed Start again, everybody moved a second time. Now only the unfinished step runs again.
 - **A new school year withdraws only the children you can see on the leavers list.** A child ticked as
@@ -106,8 +107,9 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
   in the app is explained in words instead of code.
 - Opening the app by its address on the masjid's own network no longer logs a certificate error in the
   browser console. The app stops asking for the background script browsers refuse there.
-- Admissions and Students now list the children whose parents answered “No” to emergency medical consent but
-  were saved as “Yes”. No record was changed: check with each family, correct the record, then dismiss it.
+- The medical consent notice is also on Admissions and Students. Press a name to open that student's record. A
+  name goes away when you correct the record, or when you say you have checked them. Changing a “No” to “Yes”
+  yourself no longer brings the notice up.
 - Slow bank payments are always recorded in the end. The search that kept track of them had never worked,
   so one could be skipped for good once a newer payment was recorded.
 - The office is told when autopay could not run because of a connection or setup problem, in one message

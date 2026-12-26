@@ -20,7 +20,9 @@ export const SETTING_KEYS = {
   // Stripe account; the bare key is what older versions wrote for the only account they read.
   reconcileCursor: 'stripe_reconcile_cursor',
   reconcileLast: 'stripe_reconcile_last', // JSON summary of the last reconcile run (for the finance UI)
-  // The students an admin has already been told to check, as JSON ids — see `consentCheck` in trpc/admissions.ts.
+  // Medical consent to check, as JSON student ids: who the upgrade found (written once, by migration 0046) and
+  // who an admin has since marked as checked. See `consentToCheck` in trpc/admissions.ts.
+  consentCheckStudents: 'consent_check_students',
   consentCheckDismissed: 'consent_check_dismissed',
   // unix seconds — refunds and disputes made at Stripe are recorded from here on (payments/refunds.ts).
   // Suffixed per account like the cursor above.
