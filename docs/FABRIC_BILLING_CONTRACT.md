@@ -105,9 +105,14 @@ app just gave you.
 | `campaign` | `info` **request**, optional | What your own tuition campaign is doing: `live`, `hidden` or `none`. Send it with every `info` call. |
 | `campaign.payUrl` | `info` **request**, optional | Donations only: the public page where a parent pays tuition. |
 
-- **If you cannot get keys for `stripeAccountId`** (your app has no grant for it, or the platform refuses), keep
-  using the account you use today. Do not refuse the payment. A card reader is registered to one account, so
-  **a kiosk must not switch account by itself**: ask the masjid to register the reader on it first.
+- **Donations: if you cannot get usable keys for `stripeAccountId`, refuse the payment** (the owner's decision,
+  2026-12-27, Donations `bf1bc35`). That covers a refusal by the platform, a platform you cannot reach with no recent
+  copy of the keys, and an account that is not fully set up. Refuse before anything reaches Stripe, tell the parent
+  that nothing was charged, and tell the masjid why. **Never charge another account instead.** Refuse too when you do
+  not know whether one is named, because Students has not answered yet. When Students answers and names none, use your
+  own appeal's account.
+- **Kiosk: do not switch account by yourself.** A card reader is registered to one account. If it is not
+  `stripeAccountId`, keep using the reader's account and ask the masjid to register the reader on the right one.
 - **Whichever account you charge, send its vault id** as `externalRef.stripeAccountId` in `record-payment`. It
   is where a refund looks first. This app checks with Stripe before it refunds, so a wrong id cannot misdirect
   money.
