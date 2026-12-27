@@ -111,8 +111,12 @@ app just gave you.
   that nothing was charged, and tell the masjid why. **Never charge another account instead.** Refuse too when you do
   not know whether one is named, because Students has not answered yet. When Students answers and names none, use your
   own appeal's account.
-- **Kiosk: do not switch account by yourself.** A card reader is registered to one account. If it is not
-  `stripeAccountId`, keep using the reader's account and ask the masjid to register the reader on the right one.
+- **Kiosk: if the card reader is on a different account from `stripeAccountId`, refuse the payment** (the owner's
+  decision, 2026-12-27). A reader is registered to one account, so the kiosk cannot switch by itself. Refuse before
+  anything reaches Stripe, tell the parent that nothing was charged, and tell the office to move the reader to the
+  account Students chose. This includes a tuition appeal that is already live. When Students names no account, the
+  reader's account is used. **Not in Kiosk yet** as of its commit `a8d146d`, which warns the office about an appeal
+  that is already live but still takes the payment.
 - **Whichever account you charge, send its vault id** as `externalRef.stripeAccountId` in `record-payment`. It
   is where a refund looks first. This app checks with Stripe before it refunds, so a wrong id cannot misdirect
   money.

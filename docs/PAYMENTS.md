@@ -56,8 +56,11 @@ confirmed, reconciles against the old account one last time, and puts the old ch
 not load. A bank payment still settling on the old account is found by the daily check once it arrives, as long
 as that account is still in OpenMasjidOS.
 
-**More than one account** (0.54.0, `tuitionAccounts`). Donations and Kiosk may charge through another account,
-so everything that READS Stripe looks in every account in the vault. CHARGING uses the chosen one alone.
+**More than one account** (0.54.0, `tuitionAccounts`). CHARGING uses the chosen account alone, here and in the other
+apps: Donations refuses tuition it cannot charge there, and Kiosk must refuse it when its card reader is on a
+different account (contract §11.0c, which also says what Kiosk does today). Everything that READS Stripe still looks
+in every account in the vault, because older versions of both apps, and payments from before the office changed
+account, can have tuition in another one.
 
 - **Reconciliation** keeps a cursor per account (`stripe_reconcile_cursor:<id>`). The single cursor from before
   is adopted once by the charging account. An account seen for the first time is searched 35 days back.
