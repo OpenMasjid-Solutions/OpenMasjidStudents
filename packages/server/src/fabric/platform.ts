@@ -7,7 +7,9 @@
  * if the platform is unreachable, the app falls back to local login.
  */
 import { config, fabricConfigured } from '../config';
+import { parseLogoDataUri } from '../settings';
 import { makeLog } from '../logger';
+import { readProfile, saveMasjidProfile } from '../settings/masjidProfile';
 
 /** Platform-call outcomes only — never a request/response body, so no PII and no secrets (§14). */
 const log = makeLog('platform');
@@ -144,6 +146,47 @@ export function cachedPublicUrl(): string {
   // A stale value is still far better than none for minting a link; we just stop trusting it as
   // "definitely current" and let the scheduler refresh it.
   return siteCache.info.publicUrl;
+}
+
+// ── The masjid profile ───────────────────────────────────────────────────────
+let profileAskedAt = 0;
+const PROFILE_TTL_MS = 60_000;
+
+/**
+ * Ask for the masjid's name, logo and contact details (`GET /api/fabric/masjid`) and keep the answer. No answer,
+ * or an OpenMasjidOS too old to have a profile (404), changes nothing: the last good copy stays in use.
+ */
+export async function refreshMasjidProfile(): Promise<void> {
+  if (!fabricConfigured() || Date.now() - profileAskedAt < PROFILE_TTL_MS) return;
+  profileAskedAt = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  const ask = (path: string, headers: Record<string, string> = {}) => fetch(`${config.omosBaseUrl}${path}`, { headers, signal: ctrl.signal, redirect: 'error' });
+  try {
+    const res = await ask('/api/fabric/masjid', { 'X-OpenMasjid-App-Secret': config.omosAppSecret });
+    const body = res.ok ? ((await res.json()) as { v?: unknown }) : null;
+    const profile = body?.v === 1 ? readProfile(body) : null;
+    if (!profile) return;
+    let logo: string | null | undefined = profile.hasLogo ? undefined : null;
+    if (profile.hasLogo) {
+      // Checked by its bytes wherever it is used, so a wrong content type can only mean no logo.
+      const img = await ask('/api/public/logo').catch(() => null);
+      const type = img?.headers.get('content-type')?.split(';')[0]?.trim();
+      if (img?.ok && type) {
+        const uri = `data:${type};base64,${Buffer.from(await img.arrayBuffer()).toString('base64')}`;
+        logo = parseLogoDataUri(uri) ? uri : null; // too big, or a kind we do not print
+      }
+    }
+    saveMasjidProfile(profile, logo);
+  } catch {
+    /* offline or slow */
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function _resetProfileForTest(): void {
+  profileAskedAt = 0;
 }
 
 // ── Email via the platform (manifest `email: true`) ───────────────────────────

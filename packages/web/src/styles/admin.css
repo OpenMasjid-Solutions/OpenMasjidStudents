@@ -553,7 +553,7 @@
 /* Print: a clean week handout — hide the chrome, drop glass to plain boxes. */
 @media print {
   /* ── Ink, at the SOURCE (0.48.0) ───────────────────────────────────────────
-     The shell's ink tokens are designed against a dark wallpaper, so in dark theme `--color-ink` is
+     The shell's ink tokens are designed against a dark page, so in dark theme `--color-ink` is
      near-white. Forcing `color: #000` on containers below does not reach anything that sets its own
      color from a token — a `.btn`, a `.chip`, a `.contact-link` — so printing from dark theme put
      near-white text on white paper. That is the "names print in a very light shade" report, and the
@@ -578,10 +578,9 @@
     --text-on-scene-faint: #555 !important;
   }
 
-  /* The page itself must be WHITE. `.scene` is hidden below, but the shell's wallpaper also lives
-     on `body` as `--scene-base` — a soft gradient — and that kept printing as a gray vignette around
-     the sheet. Reset every layer that can carry it, and force dark-on-white text since the shell's
-     default ink is light (it is designed against a dark wallpaper). */
+  /* The page itself must be WHITE. The page color is on `body` (`--scene-base`) and
+     would print around the sheet. Reset every layer that can carry it, and force dark-on-white text since the shell's
+     default ink is light in dark theme. */
   html,
   body,
   #root,
@@ -651,7 +650,6 @@
   .no-print,
   .topbar,
   .dock,
-  .scene,
   .win-pos { display: none !important; }
   .app-main { padding: 0 !important; }
   .year-grid tr { break-inside: avoid; }
@@ -749,7 +747,7 @@
 }
 
 /* ── On-scene vs in-glass text (light-theme legibility) ──────────────────────
-   The wallpaper is dark in BOTH themes, so the shell's default text is light; glass
+   Text straight on the page uses its own inks, checked against the page color; glass
    panels re-assert the theme's adaptive ink so their content stays readable in light
    mode. This keeps dark theme visually identical (its ink is already near-white). */
 .app-shell {

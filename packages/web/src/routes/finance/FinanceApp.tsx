@@ -7,24 +7,21 @@
  *  Finance gets the year view read-only — it can read the grid and print it, but changing which
  *  optional columns show (guardian contact details among them) is admin-only, so `canConfigure` is
  *  false. */
-import { useState } from 'react';
 import { WindowsProvider } from '../../components/Windows';
 import { SchoolProvider } from '../../components/SchoolTabs';
 import { AppShell } from '../../components/AppShell';
 import { FINANCE_ITEMS, type FinanceSection } from '../../components/Dock';
 import { trpc } from '../../lib/trpc';
-import { stripBase } from '../../lib/base';
-import { placeFor } from '../../lib/adminPath';
+import { OpenRecord, useArrival } from '../../components/Jump';
 import { Billing } from '../admin/Billing';
 import { YearView } from '../admin/YearView';
 import { Students } from '../admin/Students';
 
-export function FinanceApp() {
+export function FinanceApp({ lan }: { lan: boolean }) {
   const utils = trpc.useUtils();
-  const [section, setSection] = useState<FinanceSection>(() => {
-    const { section: s } = placeFor(stripBase(window.location.pathname));
-    return s === 'classes' ? 'year' : s === 'students' ? 'students' : 'billing';
-  });
+  const [place, setPlace] = useArrival('finance', lan);
+  const section: FinanceSection = place.section === 'classes' ? 'year' : place.section === 'students' ? 'students' : 'billing';
+  const setSection = (s: FinanceSection) => setPlace({ section: s === 'year' ? 'classes' : s });
   const onSignedOut = () => void utils.auth.session.invalidate();
   return (
     <WindowsProvider>
@@ -33,7 +30,8 @@ export function FinanceApp() {
           one's tab. Without the provider those screens would render with no switcher at all. */}
       <SchoolProvider>
         <AppShell items={FINANCE_ITEMS} active={section} onNavigate={(s) => setSection(s as FinanceSection)} onSignedOut={onSignedOut}>
-          {section === 'year' ? <YearView canConfigure={false} /> : section === 'students' ? <Students readOnly /> : <Billing canManagePlans={false} />}
+          <OpenRecord place={place} readOnly />
+          {section === 'year' ? <YearView canConfigure={false} /> : section === 'students' ? <Students readOnly place={place} /> : <Billing canManagePlans={false} place={place} />}
         </AppShell>
       </SchoolProvider>
     </WindowsProvider>

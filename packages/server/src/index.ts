@@ -207,7 +207,7 @@ async function main(): Promise<void> {
   });
 
   // Same-origin appearance relay (CLAUDE.md §15). The parent portal + staff surfaces INHERIT the OS
-  // dashboard's wallpaper + light/dark. The OS exposes GET /api/public/appearance (theme/wallpaper/
+  // dashboard's light/dark. The OS exposes GET /api/public/appearance (theme and
   // accent), but a browser can't fetch it directly: on the LAN it's a different origin + plain HTTP
   // (mixed content from our HTTPS page), and it isn't our origin over the tunnel. So the browser polls
   // US (same origin) and we fetch the platform server-to-server. No secrets, and open like the logo route:

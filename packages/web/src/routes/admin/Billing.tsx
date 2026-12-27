@@ -14,13 +14,15 @@
  *  record payments, chase balances — but WHAT the madrasa charges is the office's decision, so
  *  creating, archiving and deleting fee plans is admin-only. Finance still READS the plans, because
  *  no invoice screen means anything without their names. The server enforces the same wall. */
-import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Wallet, Users2, Pencil, CalendarClock, ArrowRight } from 'lucide-react';
 import { fadeRise } from '../../lib/motion';
 import { trpc } from '../../lib/trpc';
 import { monthLabel } from '../../lib/months';
+import type { Place } from '../../lib/adminPath';
+import { useOpenForm } from '../../components/Jump';
 import { useWindows } from '../../components/Windows';
 import { FamilyBilling } from '../../components/FamilyBilling';
 import { MassApply } from '../../components/MassApply';
@@ -43,7 +45,7 @@ type ManualChannel = (typeof MANUAL_CHANNELS)[number];
 /** The code-defined export sheets (the server owns the columns — §14, no query built from input). */
 type CsvDataset = 'payments' | 'invoices' | 'balances' | 'students';
 
-export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
+export function Billing({ canManagePlans, place }: { canManagePlans: boolean; place?: Place }) {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const { open } = useWindows();
@@ -223,6 +225,17 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
   function openMassApply() {
     open({ title: t('mass.title'), wide: true, dedupeKey: 'mass-apply', icon: <Users2 size={15} />, node: <MassApply currency={currency} /> });
   }
+  useOpenForm(place, 'bill-many', openMassApply, currencyQ.isFetched);
+  useOpenForm(place, 'mid-year', openMidYear, currencyQ.isFetched);
+
+  /** A link to one panel. Again as each list above it arrives, because they push the panel down the page. */
+  const panel = place?.view;
+  useEffect(() => {
+    const el = panel && document.getElementById(`billing-${panel}`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'start' });
+    el.focus({ preventScroll: true });
+  }, [panel, plans.isFetched, items.isFetched, chargesQ.isFetched, auto.isFetched, midYear.isFetched]);
 
   async function addItem(e: FormEvent) {
     e.preventDefault();
@@ -319,7 +332,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       </div>
 
       {/* ── Record a payment — first, because it is the thing the office does all morning ───────── */}
-      <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
+      <section id="billing-record-payment" tabIndex={-1} className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.recordPayment')}</h2></div>
         {payErr && <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>{payErr}</div>}
         {payMsg && (
@@ -391,7 +404,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       )}
 
       {/* Fee plans */}
-      <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
+      <section id="billing-plans" tabIndex={-1} className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.feePlans')}</h2></div>
         {(plans.data ?? []).length === 0 ? (
           <p className="muted" style={{ fontSize: '0.9rem' }}>{canManagePlans ? t('billing.noPlans') : t('billing.noPlansFinance')}</p>
@@ -428,7 +441,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       </section>
 
       {/* Charge items — the catalog one-off charges are applied from (uniform, exam fee, trip…). */}
-      <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
+      <section id="billing-items" tabIndex={-1} className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.items')}</h2></div>
         <p className="muted" style={{ fontSize: '0.88rem', marginBlockEnd: '0.6rem' }}>{t('billing.itemsHint')}</p>
         {(items.data ?? []).length === 0 ? (
@@ -461,7 +474,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       </section>
 
       {/* Charges raised — pending ones can still be voided; invoiced ones are immutable (§9). */}
-      <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
+      <section id="billing-charges" tabIndex={-1} className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.charges')}</h2></div>
         {chargeErr && <div className="notice notice--warn" style={{ marginBlockEnd: '0.6rem' }}>{chargeErr}</div>}
         {(chargesQ.data ?? []).length === 0 ? (
@@ -502,7 +515,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       </section>
 
       {/* Generate invoices for a period */}
-      <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
+      <section id="billing-invoices" tabIndex={-1} className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.generateInvoices')}</h2></div>
         <p className="muted" style={{ fontSize: '0.88rem', marginBlockEnd: '0.6rem' }}>{t('billing.generateHint')}</p>
         {genMsg && <div className="notice notice--ok" role="status" style={{ marginBlockEnd: '0.6rem' }}>{genMsg}</div>}
@@ -542,7 +555,7 @@ export function Billing({ canManagePlans }: { canManagePlans: boolean }) {
       </section>
 
       {/* Payment sync — Stripe reconciliation (§11.4): recover any card payment a webhook/broker call missed. */}
-      <section className="section glass" style={{ padding: '1rem 1.1rem' }}>
+      <section id="billing-sync" tabIndex={-1} className="section glass" style={{ padding: '1rem 1.1rem' }}>
         <div className="section-head"><h2>{t('billing.paymentsSync')}</h2></div>
         <p className="muted" style={{ fontSize: '0.88rem', marginBlockEnd: '0.6rem' }}>{t('billing.reconcileHint')}</p>
         {reconcileMsg && <div className={`notice ${reconcileMsg.ok ? 'notice--ok' : 'notice--warn'}`} role="status" style={{ marginBlockEnd: '0.6rem' }}>{reconcileMsg.text}</div>}

@@ -238,7 +238,7 @@ export function InquiryDetail({ id }: { id: string }) {
                   <Copy size={13} /> {t('common.copy')}
                 </button>
               </div>
-              {!link.url && <p className="notice"><OsText>{t('admissions.formNoUrl')}</OsText></p>}
+              {!link.url && <p className="notice"><OsText to="/settings/remote">{t('admissions.formNoUrl')}</OsText></p>}
               <p className="hint">{t('admissions.formLinkHint')}</p>
             </>
           )}

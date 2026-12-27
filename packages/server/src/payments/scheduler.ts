@@ -12,7 +12,7 @@ import { makeLog } from '../logger';
 import { getTimeZone, localDay, localTime } from '../settings/dates';
 import { alertAutopayProblem, autopayDue, runAutopay, runAutopayNotice, runCardExpiryNotice } from './autopay';
 import { reconcile } from './reconcile';
-import { refreshMailStatus, refreshSiteInfo } from '../fabric/platform';
+import { refreshMailStatus, refreshMasjidProfile, refreshSiteInfo } from '../fabric/platform';
 import { writeSnapshot } from '../db/snapshot';
 import { runAutoInvoice } from '../billing/autoInvoice';
 import { runPastDue } from '../billing/pastDue';
@@ -206,8 +206,10 @@ export function startSchedulers(): void {
   new Cron('*/15 * * * *', UTC, async () => {
     await refreshSiteInfo();
     await refreshMailStatus();
+    await refreshMasjidProfile();
   });
   void refreshMailStatus();
+  void refreshMasjidProfile();
   // Every 15 minutes — re-ask whether WhatsApp can send (0.50.0). The gateway is a linked PHONE: it
   // goes offline when the handset does, it can be unlinked, and the number can be restricted, none of
   // which produces an event we would hear about. Keeping the answer warm means a send never pays for a

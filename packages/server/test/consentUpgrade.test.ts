@@ -47,10 +47,11 @@ beforeEach(async () => {
   (await import('../src/people/fields')).setEnabledFieldKeys(['medicalConsent']);
 });
 
-/** Make this the database of an install that has not had 0046 yet. It only writes a setting, so the rest matches. */
+/** Make this the database of an install that has not had 0046 yet. It and what follows only write settings, so the
+ *  rest matches. */
 const beforeUpgrade = () => {
   const { rawSqlite } = app.dbmod;
-  rawSqlite.exec('DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)');
+  rawSqlite.exec("DELETE FROM __drizzle_migrations WHERE created_at >= 1788458561835; DELETE FROM settings WHERE key = 'masjid_follow'");
 };
 
 describe('a new install', () => {

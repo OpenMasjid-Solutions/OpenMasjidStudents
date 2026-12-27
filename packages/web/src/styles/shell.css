@@ -228,13 +228,6 @@ html:has(.dock) {
   transform: scale(1.04);
 }
 
-/* On-scene legibility (chrome + page titles sit over the wallpaper, like the apps). */
-.admin-brand,
-.topclock-time,
-.app-main .page-title {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
 /* A slim status line under the login card. */
 .shell-status {
   display: inline-flex;
@@ -259,7 +252,7 @@ html:has(.dock) {
  * The account menu is a MENU, not a glass panel (0.48.0).
  *
  * ProfileMenu carries `glass-raised`, whose whole point is translucency — right for a pane sitting on
- * the wallpaper, wrong for something that sits on top of the page's own content. In the parent portal
+ * the page background, wrong for something that sits on top of the page's own content. In the parent portal
  * the tab strip read straight through "Light mode" and "Sign out".
  *
  * Translucency was not the only half of it. `.family-topbar` sets its own `backdrop-filter`, and an
@@ -303,7 +296,7 @@ div.menu {
 /*
  * 1. An inset inside a glass pane must not re-blur either.
  *
- * There is nothing left for it to blur. Its parent already tints and frosts the wallpaper, so the inset
+ * There is nothing left for it to blur. Its parent already tints and frosts the page, so the inset
  * is sampling a surface that has been flattened once — a 7px blur of an already-smooth gradient seen
  * through 45% of near-black. The visible difference is nil; the cost is a render surface per input.
  *
@@ -367,25 +360,6 @@ div.menu {
   overscroll-behavior: contain;
 }
 
-/*
- * 4. Ambient motion stops while the page is being scrolled.
- *
- * The aurora drifts on a 32-second loop, forever. It is cheap in itself (a transform on a promoted
- * layer), but it sits BEHIND every frosted surface in the app, so every frame of it marks all of their
- * blurs stale — a permanent repaint loop that runs whether or not anyone is doing anything, and which
- * is the baseline cost under all of the above.
- *
- * Freezing it during a scroll is the one moment where the trade is free in both directions: the frame
- * budget is contested precisely then, and a 32-second drift is not something anyone tracks while
- * moving a list. `animation-play-state` freezes in place and resumes from where it stopped, so there is
- * no jump either way. `data-scrolling` is set by `lib/scrollIdle.ts`; with no JS the attribute never
- * appears and the drift simply runs as before.
- */
-html[data-scrolling] .scene::before,
-html[data-scrolling] .status-dot::after {
-  animation-play-state: paused;
-}
-
 /* ── THE DELETE BUTTON'S INK (0.52.0-dev.18) ──────────────────────────────────
  *
  * `app.css` paints `.btn--danger` with a hardcoded `color: #fff`. In the DARK theme that is white on
@@ -407,32 +381,11 @@ html[data-scrolling] .status-dot::after {
 /* A row's quiet button for something hard to undo: Refund, Cancel bill, Remove. */
 .btn--ghost.is-danger { color: var(--color-danger-ink); }
 
-/* ── The wallpaper is as tall as the page ─────────────────────────────────────
- *
- * The ported `.scene` is fixed to the window. On a phone the window grows as the address bar slides
- * away, and in a full-page capture it covers only the first screen, so a tall page (every Settings one)
- * showed a hard edge with flat color under it. Now the gradient and pattern cover the whole page, and
- * the light pools stay with the reader because they are sticky inside it. `clip`, not `hidden`: hidden
- * makes a scroll container and sticky stops working. A photo wallpaper stays fixed (`scene--image`), or
- * it would be stretched to the height of the page. Same recipe as OpenMasjidDonations.
- */
+/* The page background is `body`'s own flat color, so it has to reach the bottom of a long page. */
 body {
   position: relative;
   height: auto;
   min-height: 100%;
-}
-div.scene:not(.scene--image) {
-  position: absolute;
-  overflow: clip;
-}
-div.scene:not(.scene--image)::before {
-  display: block;
-  position: sticky;
-  inset: auto;
-  inset-block-start: -30vh;
-  height: 160vh;
-  margin-block: -30vh;
-  margin-inline: -30%;
 }
 
 /* ── Settings ─────────────────────────────────────────────────────────────────

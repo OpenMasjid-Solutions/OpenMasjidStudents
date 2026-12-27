@@ -10,13 +10,15 @@ import { fadeRise, staggerContainer, staggerItem } from '../../lib/motion';
 import { trpc } from '../../lib/trpc';
 import { type Section } from '../../components/Dock';
 import { useWindows } from '../../components/Windows';
+import { useOpenForm } from '../../components/Jump';
+import type { Place } from '../../lib/adminPath';
 import { ConsentCheck } from '../../components/ConsentCheck';
 
 /** A once-per-install screen, so it stays out of the bundle until somebody presses the button — the same
  *  treatment the go-live wizard and What's new get. */
 const FirstRunSetup = lazy(() => import('../../components/FirstRunSetup').then((m) => ({ default: m.FirstRunSetup })));
 
-export function Dashboard({ onNavigate }: { onNavigate: (s: Section) => void }) {
+export function Dashboard({ onNavigate, place }: { onNavigate: (s: Section) => void; place?: Place }) {
   const { t } = useTranslation();
   const { open } = useWindows();
   const dir = trpc.people.directory.useQuery();
@@ -48,6 +50,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (s: Section) => void }) 
         </Suspense>
       ),
     });
+  useOpenForm(place, 'setup', openFirstRun);
 
   /**
    * Offer setup while there is nobody on the roster.

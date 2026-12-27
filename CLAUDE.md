@@ -1046,7 +1046,8 @@ OpenMasjidStudents/
 │   │       ├── schools/ structure/       # school scope · year rollover · audience (who a bulk action
 │   │       │                             # names) · blockers (what refuses a school/year delete)
 │   │       ├── settings/                 # settings store · dates (the one date edge, and "today") · testStudent ·
-│   │       │                             #   connectedApps (what Donations and Kiosk last told us)
+│   │       │                             #   connectedApps (what Donations and Kiosk last told us) ·
+│   │       │                             #   masjidProfile (the masjid's name, logo and contact, §10)
 │   │       ├── alerts/ mail/ audit/      # who hears about it · templates + senders · append-only trail
 │   │       ├── whatsapp/                 # index.ts (every gate) · numbers · templates · suspect
 │   │       ├── security/                 # origin.ts (§12.4) · rateLimit.ts
@@ -1060,9 +1061,10 @@ OpenMasjidStudents/
 │       ├── src/
 │       │   ├── routes/  Login/Invite/Reset/Register/Setup (flat) · admin/ · finance/ · family/
 │       │   ├── components/  (FirstRunSetup, FamilyBilling, Refunds, MidYearSetup, InstallPrompt,
-│       │   │                    SettingsUI — the pieces every Settings section is built from, …)
+│       │   │                    SettingsUI — the pieces every Settings section is built from,
+│       │   │                    Jump — arriving from a link, FromMasjid — yours or the masjid's, …)
 │       │   ├── lib/  (trpc, i18n, motion, money, dates, phone, csv, xlsx, base, cn, prefs, appearance,
-│       │   │        changelog, cursorFx, scrollIdle, paymentMethod, months, age, password, registerSW)
+│       │   │        changelog, cursorFx, paymentMethod, months, age, password, registerSW, adminPath)
 │       │   └── styles/  (tokens.css + app.css + glass.css ported from OpenMasjidOS; shell.css, admin.css,
 │       │                  family.css ours; paintCost.test.ts guards §15's paint-cost block)
 │       └── public/  (icons, sw.js, apple-touch-icon.png)   ← beside src/, not inside it
@@ -1073,6 +1075,7 @@ OpenMasjidStudents/
     ├── ADMISSIONS.md                    # §4a Phase 2 — the funnel, the public endpoint, conversion
     ├── ATTENDANCE.md                    # §4a Phase 3 — enrollment history, the calendar, the register
     ├── ACADEMICS.md                     # §4a Phases 4–5 — subjects, marks, hifz, report cards
+    ├── JUMP_LINKS.md                    # the ?go= and &open= links other apps may use
     ├── DATA_MODEL.md                    # schema decisions, incl. the §12.4 reconciliation
     └── audit/                           # security audits: findings, remediation, what is still open
 ```
@@ -1493,7 +1496,16 @@ on its own.** Verify it anyway, because the cost of not verifying is a 403 nobod
 **No install-time `settings:` on purpose** — installation is one-click, and everything a masjid needs (school
 name, currency, logo, which OpenMasjidOS Stripe account to charge, email alert recipients) is collected
 INSIDE the app by the first-run setup and Settings, persisted to `/data`. Same pattern as OpenMasjid
-Donations; the org rule is that the platform injects no masjid profile and each app owns its own config.
+Donations: each app still owns its own config, and works with no platform at all.
+
+**THE MASJID PROFILE IS READ, NEVER INJECTED** (0.54.0, `settings/masjidProfile.ts`). This section used to say the
+platform has no masjid profile. It does now: `GET /api/fabric/masjid`, asked by the server with our own secret. Name,
+logo, address, phone, email and website may each FOLLOW it. A followed value is read through when it is needed and
+never copied over what an office typed, so theirs is still there if they switch back. A new install follows all six.
+**An install that was already in use follows none** (migration 0047), because a name it typed, or a box it left blank,
+was a decision; Settings shows "Yours" beside the masjid's and the office chooses. An older platform (404), an error
+or a timeout changes nothing. **CURRENCY AND TIME ZONE ARE NEVER ON THAT LIST**: one relabels every past bill, the
+other moves the day a card is charged. They are suggested, and a person confirms.
 
 The compose **must reference** the Fabric env vars in `environment:` (`${VAR}` substitution — forget one and
 the Fabric silently no-ops): `OPENMASJID_APP_ID`, `OPENMASJID_BASE_URL`, `OPENMASJID_APP_SECRET`, and
@@ -2014,7 +2026,7 @@ scrolling container. That is the whole of "scrolling a billing record is terribl
 live in **`shell.css`'s paint-cost block**, because the ported files must stay re-syncable, and
 `styles/paintCost.test.ts` fails the build if any of them is lost. Three rules worth carrying forward:
 
-- **An inset inside glass has nothing left to blur.** Its parent already flattened the wallpaper, so the
+- **An inset inside glass has nothing left to blur.** Its parent already flattened the page behind it, so the
   visible delta is nil and the cost is a render surface per input. The same is true of any opaque surface —
   `ul.picker-list` and `div.menu` reached the same conclusion by their own routes.
 - **`filter` is not free, and `both` makes it permanent.** `winIn` animated `filter: blur(6px) → blur(0)`
@@ -2022,9 +2034,10 @@ live in **`shell.css`'s paint-cost block**, because the ported files must stay r
   `filter: blur(0)` is not no filter: it holds a render surface and makes the element a BACKDROP ROOT, so
   every frosted descendant re-blurred the window's own scrolling content on every frame, forever, for a
   blur of zero pixels. Animate opacity and transform; nothing else.
-- **A forever-looping decoration behind glass is a forever-looping repaint.** The aurora is cheap in
-  itself and it dirties every frosted surface above it on every frame. `lib/scrollIdle.ts` stands it down
-  during a scroll. And when overriding a ported rule, override **every branch of it** — a media query adds
+- **A forever-looping decoration behind glass is a forever-looping repaint**, because it dirties every frosted
+  surface above it on every frame. There is none left: **the page is one flat color, `--scene-base`** (0.54.0), with
+  no wallpaper, gradient or pattern, and a `wallpaper` the platform sends is ignored. Do not re-port
+  `SceneBackground` from upstream; `inkContrast.test.ts` holds text on the flat page to AA. And when overriding a ported rule, override **every branch of it** — a media query adds
   no specificity, so a two-class override wins inside app.css's `prefers-reduced-motion` block too.
 
 **Madrasa-first, localizable, never hardcoded**: madrasa-native wording ships as **defaults and i18n
@@ -2361,7 +2374,9 @@ must point at the same commit lineage. Commit messages per house style (`chore: 
   | whether Donations or Kiosk is connected, or the page parents are sent to pay on | `settings/connectedApps.ts`, `settings/index.ts` `donationUrl` |
   | whether email really works | `fabric/platform.ts` `mailStatus` |
   | the calendar or the roster tree | `structure/*`, `schools/index.ts` |
-  | a screen that stutters, jitters or scrolls badly | `styles/shell.css`'s paint-cost block (§15) — count the `backdrop-filter` surfaces first, then `lib/money.ts` and `lib/scrollIdle.ts` |
+  | a screen that stutters, jitters or scrolls badly | `styles/shell.css`'s paint-cost block (§15) — count the `backdrop-filter` surfaces first, then `lib/money.ts` |
+  | a link into the app (`?go=`, `&open=`), or what one may open | `lib/adminPath.ts` for the lists and who may, `components/Jump.tsx` for the opening. **A link shows; it never saves, sends or charges** (`docs/JUMP_LINKS.md`) |
+  | the school's name, logo or contact showing the wrong thing | `settings/masjidProfile.ts` (yours, or the masjid's), read through `settings/index.ts` |
   | which student fields exist, who may see one, whether it is the CHILD's or the HOUSEHOLD's, or what an office switched off | `people/fields.ts` (§5's medical wall, §9) |
   | which class a child is in, or was in on a date | `structure/enrollment.ts` — never `UPDATE students SET class_id` |
   | whether the madrasah teaches on a given day | `structure/calendar.ts` |

@@ -4,14 +4,14 @@
 // the CONSUMER side of the OS Fabric appearance layer. Kept SEPARATE from the verbatim-ported
 // lib/prefs.ts so that file stays structurally identical to OpenMasjidOS upstream and re-syncable.
 /**
- * Inherit the OpenMasjidOS dashboard's appearance (wallpaper + light/dark + accent). Two hand-offs:
+ * Inherit the OpenMasjidOS dashboard's appearance (light/dark + accent). Two hand-offs:
  *   1. the `#omos=…` base64url fragment the OS adds when an admin opens us from the LAN dashboard
  *      (one-shot, applied before first paint, then cleared from the URL);
  *   2. live sync: poll our own same-origin relay (GET /api/public/appearance → the server fetches the
  *      platform) every 45s + on window focus, so a theme change in the OS reaches an open portal tab.
  * A manual theme change in-app turns following OFF (stopFollowing) so we stop overriding the user's
  * choice; opening again from the dashboard re-adopts. Presentation only — the `#omos` fragment is
- * attacker-craftable, so we read theme/wallpaper/accent and NOTHING security-relevant.
+ * attacker-craftable, so we read theme/accent and NOTHING security-relevant.
  */
 import { useEffect } from 'react';
 import { prefsStore } from './prefs';
@@ -47,33 +47,30 @@ function normTheme(v: unknown): Prefs['theme'] {
 
 interface OmosAppearance {
   theme?: string;
-  wallpaper?: string;
-  wallpaperImage?: string;
   accent?: string;
 }
 
-/** Map the OS appearance payload to a prefs patch — theme/wallpaper/accent only (NOT language: this
- *  app owns its own i18n). SceneBackground sanitises wallpaperImage before rendering it. */
+/** Map the OS appearance payload to a prefs patch — theme and accent only. NOT language (this app owns
+ *  its own i18n), and not a wallpaper: an older OpenMasjidOS still sends one, and it is ignored. */
 function appearancePatch(p: OmosAppearance): Partial<Prefs> {
   const out: Partial<Prefs> = {};
   if (p.theme != null) out.theme = normTheme(p.theme);
-  if (typeof p.wallpaper === 'string') out.wallpaper = p.wallpaper;
-  if (typeof p.wallpaperImage === 'string') out.wallpaperImage = p.wallpaperImage;
   if (typeof p.accent === 'string') out.accent = p.accent;
   return out;
 }
 
 /** Read + clear the `#omos=…` fragment (base64url JSON). Returns null when absent/invalid. */
 function readOmosFragment(): OmosAppearance | null {
-  const m = typeof location !== 'undefined' ? location.hash.match(/omos=([^&]+)/) : null;
+  const m = typeof location !== 'undefined' ? location.hash.match(/[#&]omos=([^&]*)/) : null;
   if (!m) return null;
+  // Only our part of the hash goes: the path, the query (a jump link) and anything else in the hash stay.
+  const rest = location.hash.slice(1).split('&').filter((p) => p && !p.startsWith('omos=')).join('&');
+  history.replaceState(null, '', location.pathname + location.search + (rest ? `#${rest}` : ''));
   try {
     let b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
     b64 += '='.repeat((4 - (b64.length % 4)) % 4);
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const p = JSON.parse(new TextDecoder().decode(bytes)) as OmosAppearance;
-    history.replaceState(null, '', location.pathname + location.search);
-    return p;
+    return JSON.parse(new TextDecoder().decode(bytes)) as OmosAppearance;
   } catch {
     return null;
   }

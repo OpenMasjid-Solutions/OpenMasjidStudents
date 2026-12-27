@@ -8,7 +8,6 @@
  */
 import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
-import { SceneBackground } from './components/SceneBackground';
 import { ShellControls } from './components/ShellControls';
 import { MasjidMark } from './components/Glyphs';
 import { InstallPrompt } from './components/InstallPrompt';
@@ -57,7 +56,7 @@ export function App() {
   const { t } = useTranslation();
   const session = trpc.auth.session.useQuery(undefined, { retry: false });
   const health = trpc.health.useQuery(undefined, { retry: false });
-  // Live-inherit the OS dashboard's wallpaper + light/dark when embedded (linked to the platform).
+  // Live-inherit the OS dashboard's light/dark + accent when embedded (linked to the platform).
   useOmosAppearanceSync(health.data ? !health.data.standalone : false);
   const s = session.data;
 
@@ -70,7 +69,6 @@ export function App() {
     const token = new URLSearchParams(window.location.search).get('token');
     return (
       <>
-        <SceneBackground />
         <ShellControls />
         <div className="auth-wrap"><ResetPassword token={token} /></div>
       </>
@@ -84,7 +82,6 @@ export function App() {
     else card = <NoticeCard title={t('family.acceptTitle')} body={t('family.inviteInvalid')} />;
     return (
       <>
-        <SceneBackground />
         <ShellControls />
         <div className="auth-wrap">{card}</div>
       </>
@@ -95,7 +92,6 @@ export function App() {
   if (!session.isLoading && !session.isError && s?.authenticated && s.user?.mustChangePassword) {
     return (
       <>
-        <SceneBackground />
         <ShellControls />
         <div className="auth-wrap">
           <ChangePassword />
@@ -113,8 +109,8 @@ export function App() {
   // phone, or dismissed, and it renders nothing — so mounting it three times costs nothing. Signed-in only:
   // offering to install before somebody has an account to sign into is premature.
   if (!session.isLoading && !session.isError && s?.authenticated) {
-    if (s.user?.role === 'admin') return <><AdminApp /><InstallPrompt /></>;
-    if (s.user?.role === 'finance') return <><FinanceApp /><InstallPrompt /></>;
+    if (s.user?.role === 'admin') return <><AdminApp lan={s.origin === 'lan'} /><InstallPrompt /></>;
+    if (s.user?.role === 'finance') return <><FinanceApp lan={s.origin === 'lan'} /><InstallPrompt /></>;
     if (s.user?.role === 'parent') return <><FamilyApp /><InstallPrompt /></>;
   }
 
@@ -144,7 +140,6 @@ export function App() {
 
   return (
     <>
-      <SceneBackground />
       <ShellControls />
       <div className="auth-wrap">
         {screen}

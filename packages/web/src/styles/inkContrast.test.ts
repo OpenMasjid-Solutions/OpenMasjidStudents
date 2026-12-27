@@ -66,6 +66,34 @@ describe('the quietest ink', () => {
   });
 });
 
+describe('text on the plain page background', () => {
+  /** The value in force: tokens.css says some of these again further down, and the last one wins. */
+  const last = (css: string, name: string, theme: 'dark' | 'light') => {
+    const all = [...css.matchAll(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`, 'g'))].map((m) => m[1]!);
+    expect(all, name).toHaveLength(2); // dark, then light
+    return all[theme === 'dark' ? 0 : 1]!;
+  };
+
+  it('meets AA in both themes, on the page and through a glass panel over it', () => {
+    for (const theme of ['dark', 'light'] as const) {
+      const page = last(tokens, '--scene-base', theme);
+      for (const ink of ['--text-on-scene', '--text-on-scene-muted', '--text-on-scene-faint']) {
+        expect(contrast(last(tokens, ink, theme), page), `${theme} ${ink}`).toBeGreaterThanOrEqual(AA);
+      }
+      const glass = [...tokens.matchAll(/--glass-bg: rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g)][theme === 'dark' ? 0 : 1]!;
+      const [r, g, b, a] = glass.slice(1).map(Number) as [number, number, number, number];
+      const panel = '#' + [r, g, b].map((v, i) => Math.round(v * a + parseInt(page.slice(1 + i * 2, 3 + i * 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
+      expect(contrast(last(shell, '--color-ink-faint', theme), panel), `${theme} on ${panel}`).toBeGreaterThanOrEqual(AA);
+    }
+  });
+
+  it('is one flat color: no wallpaper, gradient or pattern can come back with a re-sync', () => {
+    const all = ['tokens', 'glass', 'app', 'shell', 'admin', 'family'].map((f) => readFileSync(`${here}${f}.css`, 'utf8')).join('');
+    expect(all).not.toMatch(/data-wallpaper|--scene-gradient|--aurora|geometric-pattern|\.scene\b/);
+    expect(all).toMatch(/body \{[^}]*background: var\(--scene-base\);/);
+  });
+});
+
 describe('every accent carries readable ink', () => {
   it('defines onPrimary for all five', () => {
     expect(Object.keys(ACCENTS).sort()).toEqual(['cyan', 'gold', 'sky', 'teal', 'violet']);
@@ -136,7 +164,7 @@ describe('applyAccent applies the ink, not just the fill', () => {
    * problem. The values were right; the function set five custom properties and not the sixth.
    */
   const src = readFileSync(`${here}../lib/prefs.ts`, 'utf8');
-  const body = src.slice(src.indexOf('export function applyAccent'), src.indexOf('export function applyWallpaper'));
+  const body = src.slice(src.indexOf('export function applyAccent'), src.indexOf('export function applyTheme'));
 
   it('SETS --color-on-primary wherever it sets the fill', () => {
     expect(body).toContain("setProperty('--color-btn'");

@@ -744,7 +744,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
                     keyboard user, so say it as real text — and it is actionable now that Edit exists. */}
                 {g.hasAccount && !g.canSendReset && <p className="hint" style={{ flexBasis: '100%', margin: '0.25rem 0 0' }}>{t('directory.resetNeedsEmail')}</p>}
                 {inviteErr[g.guardianId] && <p className="form-error" style={{ flexBasis: '100%', margin: '0.25rem 0 0' }}>{inviteErr[g.guardianId]}</p>}
-                {mailNote[g.guardianId] && <p className="hint" style={{ flexBasis: '100%', margin: '0.25rem 0 0' }}><OsText>{mailNote[g.guardianId]}</OsText></p>}
+                {mailNote[g.guardianId] && <p className="hint" style={{ flexBasis: '100%', margin: '0.25rem 0 0' }}><OsText to={mailNote[g.guardianId] === t('directory.mailNoUrl') ? '/settings/remote' : '/settings/email'}>{mailNote[g.guardianId]}</OsText></p>}
                 {inviteLinks[g.guardianId] && (
                   <div style={{ flexBasis: '100%', display: 'flex', gap: '0.4rem', alignItems: 'center', marginBlockStart: '0.4rem' }}>
                     <input className="input glass-inset" readOnly aria-label={t('directory.inviteToPortal')} value={inviteLinks[g.guardianId]} style={{ flex: 1, fontSize: '0.82rem' }} onFocus={(e) => e.currentTarget.select()} />

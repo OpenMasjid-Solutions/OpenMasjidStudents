@@ -30,7 +30,11 @@ export const withBase = (p: string): string => (BASE && p.startsWith('/') ? BASE
 
 /** Strip the base path off a `location.pathname` for client-side route matching, so the app sees
  *  "/apply" or "/family/invite" whether opened on the LAN (root) or under the tunnel ("/students"). */
-export const stripBase = (pathname: string): string => {
-  if (BASE && (pathname === BASE || pathname.startsWith(BASE + '/'))) return pathname.slice(BASE.length) || '/';
+export const stripBase = (pathname: string, base = BASE): string => {
+  if (base && (pathname === base || pathname.startsWith(base + '/'))) return pathname.slice(base.length) || '/';
   return pathname;
 };
+
+/** `stripBase` for the address somebody arrived on. On the LAN the app is at the root of its own port, so
+ *  `/students` there is the Students tab, even when `/students` is also the path we are shared under online. */
+export const entryPath = (pathname: string, lan: boolean, base = BASE): string => (lan && pathname === base ? pathname : stripBase(pathname, base));

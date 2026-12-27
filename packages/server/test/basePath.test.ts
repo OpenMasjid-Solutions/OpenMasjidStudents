@@ -57,6 +57,13 @@ describe('mountOf', () => {
     expect(mountOf('/students', '', true)).toEqual({ url: '/', base: '/students' });
     expect(mountOf('/students?x=1', '', true)).toEqual({ url: '/?x=1', base: '/students' });
   });
+  // On the LAN the app is at the root, so a link to its Students tab is `/students`, which is also the path it is
+  // shared under. The page is served either way; the browser then tells the two apart (web lib/base.ts entryPath).
+  it('still serves the app for /students on the masjid network, and /students?go=… keeps its query', () => {
+    expect(mountOf('/students', '/students', false)).toEqual({ url: '/', base: '/students' });
+    expect(mountOf('/students?go=billing', '/students', false)).toEqual({ url: '/?go=billing', base: '/students' });
+    expect(mountOf('/?go=students&open=family:fam_1', '/students', false)).toEqual({ url: '/?go=students&open=family:fam_1', base: '/students' });
+  });
   it('through the tunnel, follows a renamed path the env mirror has not caught up with', () => {
     expect(mountOf('/school/trpc', '/students', true)).toEqual({ url: '/trpc', base: '/school' });
   });

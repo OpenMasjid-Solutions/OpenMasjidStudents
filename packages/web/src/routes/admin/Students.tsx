@@ -21,6 +21,8 @@ import { trpc } from '../../lib/trpc';
 import { monthLabel } from '../../lib/months';
 import { ConsentCheck } from '../../components/ConsentCheck';
 import { withBase } from '../../lib/base';
+import type { Place } from '../../lib/adminPath';
+import { useOpenForm } from '../../components/Jump';
 import { useWindows } from '../../components/Windows';
 import { SchoolTabs, useSchool } from '../../components/SchoolTabs';
 import { FamilyDetail } from './FamilyDetail';
@@ -60,7 +62,7 @@ interface CourseGroup {
 
 const UNPLACED = '__unplaced';
 
-export function Students({ readOnly = false }: { readOnly?: boolean }) {
+export function Students({ readOnly = false, place }: { readOnly?: boolean; place?: Place }) {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const { open } = useWindows();
@@ -79,7 +81,7 @@ export function Students({ readOnly = false }: { readOnly?: boolean }) {
   const plans = trpc.billing.feePlanList.useQuery();
   const siblings = trpc.people.studentOptions.useQuery();
 
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(place?.open?.kind === 'add');
   /** A student is added on its own terms; `linkToStudentId` is what makes them a sibling — guardians
    *  hang off the household, so linking IS how the parent details come to apply to them.
    *
@@ -102,6 +104,9 @@ export function Students({ readOnly = false }: { readOnly?: boolean }) {
   /** The onboarding message — the explain-what-this-is note, to a class, a course or the whole roster. */
   const openOnboarding = () =>
     open({ title: t('onboarding.title'), wide: true, dedupeKey: 'onboarding:send', icon: <Send size={15} />, node: <OnboardingSend /> });
+  useOpenForm(place, 'import', openImport);
+  useOpenForm(place, 'siblings', openSiblings);
+  useOpenForm(place, 'welcome-message', openOnboarding);
 
   async function submitStudent(e: FormEvent) {
     e.preventDefault();
@@ -144,7 +149,7 @@ export function Students({ readOnly = false }: { readOnly?: boolean }) {
     openFamily(r.familyId, r.familyLabel);
   }
 
-  async function place(studentId: string, classId: string) {
+  async function putInClass(studentId: string, classId: string) {
     await setClass.mutateAsync({ studentId, classId: classId || null });
     await utils.structure.studentsByClass.invalidate();
     await utils.structure.courseTree.invalidate();
@@ -423,7 +428,7 @@ export function Students({ readOnly = false }: { readOnly?: boolean }) {
                                   className="input glass-inset"
                                   style={{ width: 'auto', minWidth: '10rem', padding: '0.25rem 0.4rem' }}
                                   value={s.classId ?? ''}
-                                  onChange={(e) => void place(s.id, e.target.value)}
+                                  onChange={(e) => void putInClass(s.id, e.target.value)}
                                   aria-label={t('students.class')}
                                 >
                                   <option value="">{t('students.unplaced')}</option>

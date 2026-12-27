@@ -41,6 +41,9 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 - **You can see whether your donation site and kiosk are connected.** Settings → Payments shows when each one
   was last seen and whether tuition is showing there. Parents are sent to the right page to pay without you
   typing its address. Both apps need an update to report this.
+- **Your school can use the masjid's own name, logo and contact details.** They are kept once in OpenMasjidOS.
+  **If you already use this app, nothing you saved has changed.** Settings → Your school shows yours beside the
+  masjid's, and you choose. The app never changes your currency or time zone by itself.
 - **Reaching the app over Tailscale now counts as being at the masjid.** An office connecting to the
   masjid's box through Tailscale was treated as coming from the internet, so the first admin account
   could not be created and the admin password was refused. A Tailscale device is now treated exactly
@@ -62,6 +65,12 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 
 ### Also in this release
 
+- The background is now one plain color, dark or light. The patterns and moving colors are gone.
+- Links can open one exact screen, a family's record for example. A link only shows the screen. It never saves,
+  sends or charges anything, and people without access see their normal first page.
+- Hints that send you to OpenMasjidOS now open the exact page there. Settings → Payments also has a link to the
+  tuition appeal in Donations.
+- On the masjid's own network, a link to the Students tab opens Students instead of the Dashboard.
 - Clearing a fee or a number of days in Settings no longer saves it as zero. An empty box goes back to
   what was there, and a new number saves when you leave the box.
 - Parents see the thank-you after paying for selected bills. It used to disappear the moment the

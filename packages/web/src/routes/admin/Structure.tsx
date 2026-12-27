@@ -26,6 +26,8 @@ import { MONTH_NAMES, schoolYearSpan } from '../../lib/months';
 import { parseCents } from '../../lib/money';
 import { useWindows } from '../../components/Windows';
 import { SchoolTabs, useRequiredSchool } from '../../components/SchoolTabs';
+import { useOpenForm } from '../../components/Jump';
+import type { Place } from '../../lib/adminPath';
 import { ClassEnrol } from '../../components/ClassEnrol';
 
 /** A once-a-year screen — no reason for it to ride in the main bundle (same treatment as the go-live
@@ -45,7 +47,7 @@ interface YearEdit {
   readmissionFee: string;
 }
 
-export function Structure({ tabs }: { tabs: ReactNode }) {
+export function Structure({ tabs, place }: { tabs: ReactNode; place?: Place }) {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const { open, closeByKey } = useWindows();
@@ -73,6 +75,7 @@ export function Structure({ tabs }: { tabs: ReactNode }) {
   // calendar and its own course tree, so "all schools" here would mean editing something that belongs
   // to nobody. Hence `useRequiredSchool` and a switcher with no "All" tab.
   const { arg: schoolId } = useRequiredSchool();
+  useOpenForm(place, 'new-year', openRollover, !!schoolId); // the window is about ONE school, so wait to know which
   const years = trpc.structure.schoolYearList.useQuery({ schoolId });
   const tree = trpc.structure.courseTree.useQuery({ schoolId });
 

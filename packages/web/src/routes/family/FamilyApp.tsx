@@ -11,7 +11,6 @@
  *  configured; with no Stripe account there is nothing behind it. */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SceneBackground } from '../../components/SceneBackground';
 import { Clock } from '../../components/Clock';
 import { ProfileMenu } from '../../components/ProfileMenu';
 import { MasjidMark } from '../../components/Glyphs';
@@ -39,7 +38,6 @@ export function FamilyApp() {
 
   return (
     <div className="family-shell">
-      <SceneBackground />
       <header className="family-topbar">
         <span className="brand">
           <span className="mark"><MasjidMark size={22} /></span>

@@ -330,6 +330,13 @@
       "when": 1788458561835,
       "tag": "0046_consent_check",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1788544961835,
+      "tag": "0047_masjid_follow",
+      "breakpoints": true
     }
   ]
 }

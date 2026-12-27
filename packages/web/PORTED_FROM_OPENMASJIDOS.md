@@ -24,11 +24,9 @@ explaining why.
 | `src/styles/app.css` | `src/styles/app.css` |
 | `src/lib/motion.ts` | `src/lib/motion.ts` |
 | `src/lib/cursorFx.ts` | `src/lib/cursorFx.ts` |
-| `src/lib/ambient.ts` | `src/lib/ambient.ts` |
 | `src/lib/cn.ts` | `src/lib/cn.ts` |
 | `src/lib/prefs.ts` | `src/lib/prefs.ts` |
 | `src/components/Glyphs.tsx` | `src/components/Glyphs.tsx` |
-| `src/components/SceneBackground.tsx` | `src/components/SceneBackground.tsx` |
 | `src/components/ErrorBoundary.tsx` | `src/components/ErrorBoundary.tsx` |
 | `src/components/Windows.tsx` (window manager context) | `src/components/Windows.tsx` |
 | `src/components/WindowManager.tsx` (mac-style window frames) | `src/components/WindowManager.tsx` |
@@ -88,9 +86,9 @@ OpenMasjidOS Cloudflare-tunnel path, plus inheriting the dashboard's appearance:
   files and the language picker were removed by decision (v0.36.0); every string still goes
   through i18next, so adding a locale later is dropping in a JSON file. i18n content is
   app-specific and not part of the re-syncable "theme".
-- **`ambient.mp4`** (OS's 5 MB looping backdrop) was **not** copied — the ambient toggle
-  has no default UI here and the scene falls back to the aurora gradient. Copy it later if
-  an ambient backdrop is wanted.
+- **The background is one flat color** (`--scene-base`, 0.54.0). `SceneBackground.tsx` and `ambient.ts` were
+  removed, with the wallpaper parts of `prefs.ts`, `tokens.css`, `app.css` and `glass.css`. **Do not bring them
+  back in a re-sync.** Light `--text-on-scene-faint` is `#566579`, because upstream's was 4.3:1 on the flat page.
 
 ## Re-syncing upstream theme fixes
 

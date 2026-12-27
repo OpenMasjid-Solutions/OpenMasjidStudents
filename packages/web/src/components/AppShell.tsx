@@ -12,7 +12,6 @@ import { Sparkles } from 'lucide-react';
 import { Clock } from './Clock';
 import { ProfileMenu } from './ProfileMenu';
 import { WindowManager } from './WindowManager';
-import { SceneBackground } from './SceneBackground';
 import { StudentsMark } from './StudentsMark';
 import { Dock, type DockItem } from './Dock';
 import { useWindows } from './Windows';
@@ -57,7 +56,6 @@ export function AppShell({
 
   return (
     <div className="app-shell">
-      <SceneBackground />
       <div className="topbar">
         <span className="admin-brand">
           {/* The app's own mark, not the platform's — this is the Students dashboard (0.48.0). */}

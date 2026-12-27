@@ -182,6 +182,11 @@ and `updated_at` wherever a row is ever updated.
 - **Migration 0046 lists whose medical consent to check, and changes no student** (0.54.0). Older versions saved a
   parent's "No" as "Yes". The list is written once, at the upgrade, into the `consent_check_students` setting: later
   the same mismatch can be an office rightly changing its own record. `consent_check_dismissed` holds who was checked.
+- **Migration 0047 makes every install already in use follow nothing from the masjid profile** (0.54.0). The choice is
+  the `masjid_follow` setting, a JSON list of fields. NO ROW means a new install, where all six follow; 0047 writes
+  `[]` wherever any setting, account or student exists. `masjid_profile` and `masjid_logo` hold the platform's last
+  good answer. The school's own values stay in `school_name`, `school_logo` and `school_contact` and are never
+  overwritten by it. Currency and time zone are not fields and cannot follow (CLAUDE.md §10).
 - **A declined inquiry can be reopened, and any inquiry can be erased for good** (0.52.0-dev.11).
   Retaining every refusal forever was a choice, not a requirement, and it is wrong for what a public
   form actually collects — test rows, duplicates, abuse. `admissions.remove` is admin-only, refused on

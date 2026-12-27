@@ -16,7 +16,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SCROLLING_ATTR } from '../lib/scrollIdle';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const read = (f: string) => readFileSync(`${here}${f}`, 'utf8');
@@ -128,18 +127,5 @@ describe('the frosted-surface cap', () => {
 
   it('leaves the ported file its own opt-out rather than overriding it', () => {
     expect(read('shell.css')).toMatch(/\.glass-inset:not\(\.glass-allow-nested-blur\)/);
-  });
-});
-
-describe('ambient motion during a scroll', () => {
-  /**
-   * Two files holding one fact. `lib/scrollIdle.ts` writes the attribute; shell.css selects on it.
-   * Rename it on either side and the pause silently never happens again — no error, no visible change,
-   * just the frame cost quietly back. This is the only thing that can notice.
-   */
-  it('pauses the aurora on the attribute scrollIdle actually writes', () => {
-    const css = read('shell.css');
-    expect(css).toMatch(new RegExp(`html\\[${SCROLLING_ATTR}\\][^{]*\\.scene::before`));
-    expect(css).toMatch(new RegExp(`html\\[${SCROLLING_ATTR}\\][\\s\\S]{0,200}animation-play-state:\\s*paused`));
   });
 });

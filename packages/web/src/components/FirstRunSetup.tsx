@@ -55,6 +55,7 @@ import {
 } from 'lucide-react';
 import { fadeRise } from '../lib/motion';
 import { OsText } from './OsLink';
+import { FromMasjid } from './FromMasjid';
 import { deviceTimeZone } from '../lib/dates';
 import { trpc } from '../lib/trpc';
 import { useSaveStripeAccount } from '../lib/stripeAccount';
@@ -136,9 +137,11 @@ export function FirstRunSetup() {
   const [color, setColor] = useState<string | null>(null);
   const [account, setAccount] = useState<string | null>(null);
   const nameEff = name ?? settings.data?.schoolName ?? '';
-  const currencyEff = currency ?? settings.data?.currency ?? 'usd';
+  /** The masjid profile fills these two in the first time. They are only saved by pressing Save. */
+  const masjid = settings.data?.masjid;
+  const currencyEff = currency ?? (settings.data?.currencyChosen ? settings.data.currency : masjid?.currency) ?? 'usd';
   /** Saved with the name, so nobody finishes set-up with the nightly bills running on UTC. */
-  const zoneEff = zone ?? (settings.data?.timeZoneChosen ? settings.data.timeZone : deviceTimeZone());
+  const zoneEff = zone ?? (settings.data?.timeZoneChosen ? settings.data.timeZone : (masjid?.timeZone ?? deviceTimeZone()));
   const colorEff = color ?? settings.data?.accentColor ?? '#0f766e';
   const accountEff = account ?? stripeAccounts.data?.chosenId ?? '';
 
@@ -186,7 +189,7 @@ export function FirstRunSetup() {
     if (!nameEff.trim()) return;
     await run(
       async () => {
-        await saveSettings.mutateAsync({ schoolName: nameEff.trim(), currency: currencyEff as 'usd' | 'cad' | 'gbp' | 'eur', timeZone: zoneEff });
+        await saveSettings.mutateAsync({ schoolName: name?.trim(), currency: currencyEff as 'usd' | 'cad' | 'gbp' | 'eur', timeZone: zoneEff });
         await Promise.all([utils.settings.get.invalidate(), utils.settings.display.invalidate()]);
       },
       () => {
@@ -412,6 +415,7 @@ export function FirstRunSetup() {
             <div className="field" style={{ flex: '2 1 16rem' }}>
               <label className="label" htmlFor="fr-name">{t('settings.schoolName')}</label>
               <input id="fr-name" className="input glass-inset" value={nameEff} onChange={(e) => setName(e.target.value)} maxLength={160} placeholder={t('firstRun.namePlaceholder')} />
+              <FromMasjid field="name" editing={name !== null} />
             </div>
             {/* Currency sits here rather than on the payments step because it is not about cards: every
                 amount in the app — a cash payment, a printed sheet, a fee plan — is written in it, so it
@@ -433,6 +437,7 @@ export function FirstRunSetup() {
               {t('common.save')}
             </button>
           </div>
+          {(masjid?.currency || masjid?.timeZone) && !settings.data?.currencyChosen && <p className="notice" style={{ marginBlock: '0.6rem 0' }}>{t('settings.masjidCheck')}</p>}
         </section>
       )}
 
@@ -448,6 +453,7 @@ export function FirstRunSetup() {
             </div>
             {settings.data?.logo && <img src={settings.data.logo} alt="" style={{ maxHeight: '3rem', maxWidth: '9rem', borderRadius: '0.4rem' }} />}
           </div>
+          <FromMasjid field="logo" />
           <div className="inline-form glass-inset">
             <div className="field" style={{ flex: '0 1 12rem' }}>
               <label className="label" htmlFor="fr-color">{t('settings.accent')}</label>
@@ -619,7 +625,7 @@ export function FirstRunSetup() {
           {stripeAccounts.data && stripeAccounts.data.accounts.length === 0 ? (
             /* No accounts in the vault is not an error here — plenty of madāris take only cash, and the
                office can come back to this in Settings once they have set one up in OpenMasjidOS. */
-            <p className="muted" style={{ fontSize: '0.9rem' }}><OsText>{t('settings.paymentsNoAccounts')}</OsText></p>
+            <p className="muted" style={{ fontSize: '0.9rem' }}><OsText to="/settings/payments">{t('settings.paymentsNoAccounts')}</OsText></p>
           ) : (
             <div className="inline-form glass-inset" style={{ marginBlockStart: 0 }}>
               <div className="field" style={{ flex: '2 1 16rem' }}>
@@ -650,11 +656,11 @@ export function FirstRunSetup() {
             <ul className="setup-checks">
               <li className={link.data.mail === 'ready' ? 'is-ok' : 'is-off'}>
                 {link.data.mail === 'ready' ? <Check size={14} /> : <AlertTriangle size={14} />}
-                <span><OsText>{link.data.mail === 'ready' ? t('firstRun.emailOkMail') : link.data.mail === 'unknown' ? t('firstRun.emailUnknown') : t('firstRun.emailNoMail')}</OsText></span>
+                <span><OsText to="/settings/email">{link.data.mail === 'ready' ? t('firstRun.emailOkMail') : link.data.mail === 'unknown' ? t('firstRun.emailUnknown') : t('firstRun.emailNoMail')}</OsText></span>
               </li>
               <li className={link.data.publicUrl ? 'is-ok' : 'is-off'}>
                 {link.data.publicUrl ? <Check size={14} /> : <AlertTriangle size={14} />}
-                <span><OsText>{link.data.publicUrl ? t('firstRun.emailOkUrl') : t('firstRun.emailNoUrl')}</OsText></span>
+                <span><OsText to="/settings/remote">{link.data.publicUrl ? t('firstRun.emailOkUrl') : t('firstRun.emailNoUrl')}</OsText></span>
               </li>
             </ul>
           )}

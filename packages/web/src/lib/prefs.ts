@@ -12,9 +12,6 @@ import i18n from './i18n';
 export interface Prefs {
   theme: 'dark' | 'light' | 'system';
   accent: string;
-  wallpaper: string;
-  /** Optional custom wallpaper image URL — overrides the preset when set. */
-  wallpaperImage: string;
   dashboardName: string;
   language: string;
   showSplash: boolean;
@@ -32,8 +29,6 @@ const KEY = 'omos-prefs';
 const DEFAULTS: Prefs = {
   theme: 'dark',
   accent: 'cyan',
-  wallpaper: 'aurora',
-  wallpaperImage: '',
   dashboardName: '',
   language: 'en',
   showSplash: true,
@@ -64,18 +59,6 @@ export const ACCENTS: Record<string, { label: string; primary: string; hover: st
   gold: { label: 'Gold', primary: '#FBBF24', hover: '#FCD34D', subtle: 'rgba(251,191,36,0.14)', onPrimary: '#2B1B00' },
 };
 
-export const WALLPAPERS: Record<string, { label: string; preview: string }> = {
-  aurora: { label: 'Aurora', preview: 'radial-gradient(circle at 30% 25%, #22D3EE, #0A1828 70%)' },
-  ocean: { label: 'Ocean', preview: 'linear-gradient(150deg, #38BDF8, #2563EB 55%, #0a1838 100%)' },
-  twilight: { label: 'Twilight', preview: 'linear-gradient(150deg, #C084FC, #7C3AED 55%, #0a0618 100%)' },
-  berry: { label: 'Berry', preview: 'linear-gradient(150deg, #F472B6, #A21CAF 55%, #1a0518 100%)' },
-  sunset: { label: 'Sunset', preview: 'linear-gradient(150deg, #FBBF24, #FB7185 55%, #1a0d08 100%)' },
-  ember: { label: 'Ember', preview: 'linear-gradient(150deg, #FB923C, #DC2626 55%, #190806 100%)' },
-  forest: { label: 'Forest', preview: 'linear-gradient(150deg, #4ADE80, #15803D 55%, #04140e 100%)' },
-  night: { label: 'Night', preview: 'linear-gradient(150deg, #60A5FA, #1E3A8A 55%, #02060f 100%)' },
-  graphite: { label: 'Graphite', preview: 'linear-gradient(150deg, #64748B, #334155 55%, #0b0f17 100%)' },
-};
-
 const RTL_LANGS = new Set(['ar', 'ur']);
 
 // ── side effects ────────────────────────────────────────────────────────────
@@ -102,10 +85,6 @@ export function applyAccent(id: string): void {
   el.style.setProperty('--color-on-primary', a.onPrimary);
 }
 
-export function applyWallpaper(id: string): void {
-  document.documentElement.setAttribute('data-wallpaper', WALLPAPERS[id] ? id : 'aurora');
-}
-
 export function applyTheme(theme: Prefs['theme']): void {
   const resolved =
     theme === 'system'
@@ -125,8 +104,9 @@ export function applyLanguage(lang: string): void {
 // ── store ───────────────────────────────────────────────────────────────────
 function load(): Prefs {
   try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Prefs>) } : { ...DEFAULTS };
+    // There are no wallpapers any more: dropping the old names here clears a saved picture on the next save.
+    const { wallpaper: _w, wallpaperImage: _i, ...saved } = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Prefs> & Record<string, unknown>;
+    return { ...DEFAULTS, ...saved };
   } catch {
     return { ...DEFAULTS };
   }
@@ -156,7 +136,6 @@ export const prefsStore = {
     state = { ...state, ...part };
     persist();
     if (part.accent !== undefined) applyAccent(state.accent);
-    if (part.wallpaper !== undefined) applyWallpaper(state.wallpaper);
     if (part.theme !== undefined) applyTheme(state.theme);
     if (part.language !== undefined) applyLanguage(state.language);
     emit();
@@ -185,7 +164,6 @@ export const prefsStore = {
   /** Apply all persisted side effects on first load. */
   hydrate() {
     applyAccent(state.accent);
-    applyWallpaper(state.wallpaper);
     applyTheme(state.theme);
     applyLanguage(state.language);
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {

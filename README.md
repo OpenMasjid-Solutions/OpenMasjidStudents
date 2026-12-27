@@ -439,8 +439,12 @@ wording, emails to parents, WhatsApp, staff alerts, payments, and **Advanced** f
   logs and the next one recovers; a standalone install schedules only what makes sense without a
   platform.
 - **`/healthz`** for the platform's health checks.
-- **Appearance inheritance** — the app follows the OpenMasjidOS dashboard's light/dark theme,
-  wallpaper and accent, relayed same-origin so a browser never has to reach the platform directly.
+- **Appearance inheritance** — the app follows the OpenMasjidOS dashboard's light/dark theme
+  and accent, relayed same-origin so a browser never has to reach the platform directly.
+- **The masjid's own profile** — a new install uses the name, logo and contact details already kept in
+  OpenMasjidOS, and an office can type its own instead. Currency and time zone are only ever suggested.
+- **Links straight to a screen** — `/?go=students` and friends, for the dashboard and the other apps. A link
+  opens a screen and never does anything on it. See [docs/JUMP_LINKS.md](docs/JUMP_LINKS.md).
 - **What's new** in the account menu after an update, built from the shipped changelog, so it works
   with no internet.
 - **Installable on a phone** — a web manifest carrying the masjid's own name and logo, an iOS

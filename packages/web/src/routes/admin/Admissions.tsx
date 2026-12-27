@@ -25,6 +25,7 @@ import { trpc } from '../../lib/trpc';
 import { ConsentCheck } from '../../components/ConsentCheck';
 import { SubTabs } from '../../components/SubTabs';
 import { cn } from '../../lib/cn';
+import type { Place } from '../../lib/adminPath';
 import { staggerContainer, staggerItem } from '../../lib/motion';
 import { dayOf, formatDate } from '../../lib/dates';
 import { useWindows } from '../../components/Windows';
@@ -35,13 +36,13 @@ import { Readmissions } from '../../components/Readmissions';
 const FILTERS = ['open', 'new', 'waitlisted', 'admission', 'declined', 'admitted'] as const;
 type Filter = (typeof FILTERS)[number];
 
-export function Admissions() {
+export function Admissions({ place }: { place?: Place }) {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const { open } = useWindows();
-  const [view, setView] = useState<'inquiries' | 'readmission'>('inquiries');
+  const [view, setView] = useState<'inquiries' | 'readmission'>(place?.view === 'readmission' ? 'readmission' : 'inquiries');
   const [filter, setFilter] = useState<Filter>('open');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(place?.open?.kind === 'add');
   const [err, setErr] = useState('');
   const [form, setForm] = useState({ childName: '', parentName: '', email: '', phone: '', askedAbout: '', message: '' });
 

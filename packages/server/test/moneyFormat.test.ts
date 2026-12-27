@@ -43,15 +43,11 @@ describe('formatMoney', () => {
    * currency now fails the build until somebody decides what `fromCents` means for it.
    */
   it('every currency an install may choose has the two decimal places fromCents assumes', async () => {
-    const src = await import('node:fs').then((fs) =>
-      fs.readFileSync(new URL('../src/trpc/settings.ts', import.meta.url), 'utf8'),
-    );
-    const m = src.match(/currency:\s*z\.enum\(\[([^\]]+)\]\)/);
-    expect(m, 'the currency enum moved — this guard must follow it').toBeTruthy();
-    const codes = [...m![1]!.matchAll(/'([a-z]{3})'/g)].map((x) => x[1]!);
-    expect(codes.length).toBeGreaterThan(0);
+    const { CURRENCIES } = await import('../src/settings/masjidProfile');
+    const router = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/trpc/settings.ts', import.meta.url), 'utf8'));
+    expect(router, 'the setting must take its currencies from the list checked here').toContain('currency: z.enum(CURRENCIES)');
 
-    for (const code of codes) {
+    for (const code of CURRENCIES) {
       const digits = new Intl.NumberFormat('en', { style: 'currency', currency: code.toUpperCase() })
         .resolvedOptions().maximumFractionDigits;
       expect(digits, `${code.toUpperCase()} does not have 2 decimals — fromCents() divides by 100`).toBe(2);

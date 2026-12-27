@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Check, Copy } from 'lucide-react';
 import { numberBoxChange } from '../lib/numberBox';
-import { OsText } from './OsLink';
+import { OsText, type OsPage } from './OsLink';
 import { Toggle } from './Toggle';
 
 export type Note = { ok: boolean; text: string } | null;
@@ -34,11 +34,11 @@ export function useSave() {
   return { busy, note, run };
 }
 
-export function SaveNote({ note }: { note: Note }) {
+export function SaveNote({ note, to }: { note: Note; to?: OsPage }) {
   if (!note) return null;
   return (
     <p className={`notice ${note.ok ? 'notice--ok' : 'notice--warn'}`} role={note.ok ? 'status' : 'alert'} style={{ marginBlock: '0.6rem 0' }}>
-      <OsText>{note.text}</OsText>
+      <OsText to={to}>{note.text}</OsText>
     </p>
   );
 }
@@ -62,7 +62,7 @@ export function Warn({ title, children }: { title: string; children?: ReactNode 
     <div className="warn-banner glass-inset" style={{ marginBlock: '0 0.9rem' }}>
       <AlertTriangle size={20} aria-hidden="true" />
       <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-        <div className="warn-banner__title"><OsText>{title}</OsText></div>
+        <div className="warn-banner__title"><OsText to="/settings/email">{title}</OsText></div>
         {children && <div className="warn-banner__body">{children}</div>}
       </div>
     </div>

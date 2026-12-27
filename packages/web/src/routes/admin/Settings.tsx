@@ -11,8 +11,9 @@ import { formatUsPhone, telHref } from '../../lib/phone';
 import { formatMoney } from '../../lib/money';
 import { trpc, type RouterOutputs } from '../../lib/trpc';
 import { useSaveStripeAccount } from '../../lib/stripeAccount';
-import { OsText } from '../../components/OsLink';
+import { OsText, openAppUrl, useDashboardUrl } from '../../components/OsLink';
 import { ago, deviceTimeZone } from '../../lib/dates';
+import { FromMasjid, MasjidSuggests } from '../../components/FromMasjid';
 import { AlertChoices, NumberBox, SaveNote, SwitchRow, Warn, useSave } from '../../components/SettingsUI';
 import { WhatsAppLimits, WhatsAppSettings } from '../../components/WhatsAppSettings';
 import { StudentFieldsSettings } from '../../components/StudentFieldsSettings';
@@ -41,11 +42,12 @@ const SECTIONS: { id: string; icon: LucideIcon; panes: { id: string; pane: () =>
   { id: 'advanced', icon: SlidersHorizontal, panes: [{ id: 'advanced', pane: () => <AdvancedPane /> }] },
 ];
 
-export function Settings({ start = 'school' }: { start?: string }) {
+/** `start` is the tab to open on, by its own id (lib/adminPath.ts). */
+export function Settings({ start = 'details' }: { start?: string }) {
   const { t } = useTranslation();
-  const [current, setCurrent] = useState(() => SECTIONS.find((s) => s.id === start) ?? SECTIONS[0]!);
+  const [current, setCurrent] = useState(() => SECTIONS.find((s) => s.panes.some((p) => p.id === start)) ?? SECTIONS[0]!);
   /** Which tab each section was left on, so coming back to one returns to the same place. */
-  const [tab, setTab] = useState<Record<string, string>>({});
+  const [tab, setTab] = useState<Record<string, string>>({ [current.id]: start });
   const paneOf = (s: typeof current) => tab[s.id] ?? s.panes[0]!.id;
   const shown = paneOf(current);
   /** A tab stays mounted once opened, so half-written wording survives a look at another one. */
@@ -138,9 +140,10 @@ function SchoolPane() {
 function SchoolName() {
   const { t } = useTranslation();
   const { data, save, apply } = useAppSettings();
-  const [draft, setDraft] = useState<{ schoolName: string; currency: string } | null>(null);
+  const [draft, setDraft] = useState<{ schoolName?: string; currency?: string } | null>(null); // only what was changed
   if (!data) return <p className="muted">{t('common.loading')}</p>;
-  const eff = draft ?? { schoolName: data.schoolName, currency: data.currency };
+  const eff = { schoolName: data.schoolName, currency: data.currency, ...draft };
+  const suggested = data.masjid?.currency;
 
   return (
     <section className="panel glass">
@@ -148,12 +151,13 @@ function SchoolName() {
       <div className="inline-form glass-inset" style={{ marginBlockStart: 0 }}>
         <div className="field" style={{ flex: '2 1 14rem' }}>
           <label className="label" htmlFor="school-name">{t('settings.schoolName')}</label>
-          <input id="school-name" className="input glass-inset" value={eff.schoolName} onChange={(e) => setDraft({ ...eff, schoolName: e.target.value })} />
+          <input id="school-name" className="input glass-inset" value={eff.schoolName} onChange={(e) => setDraft({ ...draft, schoolName: e.target.value })} />
+          <FromMasjid field="name" editing={draft?.schoolName !== undefined} />
           <span className="hint">{t('settings.schoolHint')}</span>
         </div>
         <div className="field" style={{ flex: '1 1 9rem' }}>
           <label className="label" htmlFor="school-currency">{t('settings.currency')}</label>
-          <select id="school-currency" className="input glass-inset" value={eff.currency} onChange={(e) => setDraft({ ...eff, currency: e.target.value })}>
+          <select id="school-currency" className="input glass-inset" value={eff.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })}>
             {['usd', 'cad', 'gbp', 'eur'].map((c) => <option key={c} value={c}>{c.toUpperCase()}</option>)}
           </select>
           <span className="hint">{t('settings.currencyHint')}</span>
@@ -164,12 +168,20 @@ function SchoolName() {
           disabled={save.busy || !draft || !eff.schoolName.trim()}
           onClick={() => {
             if (eff.currency !== data.currency && !window.confirm(t('settings.currencyConfirm', { from: data.currency.toUpperCase(), to: eff.currency.toUpperCase() }))) return;
-            void apply({ schoolName: eff.schoolName.trim(), currency: eff.currency as 'usd' | 'cad' | 'gbp' | 'eur' }, t('settings.saved')).then((ok) => ok && setDraft(null));
+            void apply({ schoolName: draft?.schoolName?.trim(), currency: draft?.currency as 'usd' | 'cad' | 'gbp' | 'eur' | undefined }, t('settings.saved')).then((ok) => ok && setDraft(null));
           }}
         >
           {t('common.save')}
         </button>
       </div>
+      {suggested && suggested !== data.currency && !draft && (
+        <MasjidSuggests
+          text={t('settings.masjidCurrencyDiffers', { masjid: suggested.toUpperCase(), here: data.currency.toUpperCase() })}
+          button={t('settings.masjidChangeTo', { value: suggested.toUpperCase() })}
+          busy={save.busy}
+          onAccept={() => { if (window.confirm(t('settings.currencyConfirm', { from: data.currency.toUpperCase(), to: suggested.toUpperCase() }))) void apply({ currency: suggested }, t('settings.saved')); }}
+        />
+      )}
       <SaveNote note={save.note} />
     </section>
   );
@@ -224,11 +236,12 @@ function Logo() {
         </div>
         {logo && <button type="button" className="btn btn--ghost" onClick={() => void put(async () => null)} disabled={save.busy}>{t('common.remove')}</button>}
       </div>
+      <FromMasjid field="logo" />
       <SaveNote note={save.note} />
       {/* The one case where an uploaded logo genuinely won't appear: an email has to LOAD the image from
           a web address, and there isn't one until Remote access is on. Said here rather than left to be
           discovered as "the logo is broken in email". */}
-      {logo && publicUrl === null && <p className="hint"><OsText>{t('settings.logoEmailNeedsUrl')}</OsText></p>}
+      {logo && publicUrl === null && <p className="hint"><OsText to="/settings/remote">{t('settings.logoEmailNeedsUrl')}</OsText></p>}
     </section>
   );
 }
@@ -239,9 +252,9 @@ function Contact() {
   const { t } = useTranslation();
   const { data, save, apply } = useAppSettings();
   type Details = NonNullable<typeof data>['contact'];
-  const [draft, setDraft] = useState<Details | null>(null);
+  const [draft, setDraft] = useState<Partial<Details> | null>(null); // only the boxes that were changed
   if (!data) return null;
-  const eff = draft ?? data.contact;
+  const eff = { ...data.contact, ...draft };
   const box = (key: keyof Details, label: string, max: number, extra?: { type?: string; placeholder?: string; hint?: string; flex?: string }) => (
     <div className="field" style={{ flex: extra?.flex ?? '1 1 14rem' }}>
       <label className="label" htmlFor={`contact-${key}`}>{label}</label>
@@ -252,11 +265,12 @@ function Contact() {
         // The same as-you-type mask as every guardian number (lib/phone.ts), so the masjid's own number
         // is written the way the rest of the app writes them. It leaves a non-US number alone.
         value={key === 'phone' ? formatUsPhone(eff[key]) : eff[key]}
-        onChange={(e) => setDraft({ ...eff, [key]: key === 'phone' ? formatUsPhone(e.target.value) : e.target.value })}
+        onChange={(e) => setDraft({ ...draft, [key]: key === 'phone' ? formatUsPhone(e.target.value) : e.target.value })}
         maxLength={max}
         placeholder={extra?.placeholder}
       />
       {extra?.hint && <span className="hint">{extra.hint}</span>}
+      {key !== 'donatePath' && <FromMasjid field={key} editing={draft?.[key] !== undefined} />}
     </div>
   );
 
@@ -278,7 +292,7 @@ function Contact() {
           {t('settings.donateUrlPreview')}: {data.donateUrl || t('settings.donateUrlNone')}
         </p>
       </div>
-      <SaveButtons draft={!!draft} busy={save.busy} onSave={() => void apply({ contact: eff }, t('settings.saved')).then((ok) => ok && setDraft(null))} onCancel={() => setDraft(null)} />
+      <SaveButtons draft={!!draft} busy={save.busy} onSave={() => void apply({ contact: draft ?? {} }, t('settings.saved')).then((ok) => ok && setDraft(null))} onCancel={() => setDraft(null)} />
       <SaveNote note={save.note} />
     </section>
   );
@@ -303,6 +317,9 @@ function DatesAndColor() {
   const [color, setColor] = useState<string | null>(null);
   if (!data) return null;
   const accent = color ?? data.accentColor;
+  const masjidZone = data.masjid?.timeZone;
+  const suggested = masjidZone ?? deviceTimeZone();
+  const plain = (zone: string) => zone.replace(/_/g, ' ');
 
   return (
     <section className="panel glass">
@@ -336,10 +353,18 @@ function DatesAndColor() {
       {!data.timeZoneChosen && (
         <div className="notice notice--warn" style={{ marginBlock: '0.6rem 0' }}>
           {t('settings.timeZoneUnset', { zone: data.timeZone.replace(/_/g, ' ') })}{' '}
-          <button type="button" className="btn btn--ghost btn--sm" disabled={save.busy} onClick={() => void apply({ timeZone: deviceTimeZone() }, t('settings.saved'))}>
-            {t('settings.timeZoneUse', { zone: deviceTimeZone().replace(/_/g, ' ') })}
+          <button type="button" className="btn btn--ghost btn--sm" disabled={save.busy} onClick={() => void apply({ timeZone: suggested }, t('settings.saved'))}>
+            {t('settings.timeZoneUse', { zone: plain(suggested) })}
           </button>
         </div>
+      )}
+      {data.timeZoneChosen && masjidZone && masjidZone !== data.timeZone && (
+        <MasjidSuggests
+          text={t('settings.masjidZoneDiffers', { masjid: plain(masjidZone), here: plain(data.timeZone) })}
+          button={t('settings.masjidChangeTo', { value: plain(masjidZone) })}
+          busy={save.busy}
+          onAccept={() => { if (window.confirm(t('settings.masjidZoneConfirm', { from: plain(data.timeZone), to: plain(masjidZone) }))) void apply({ timeZone: masjidZone }, t('settings.saved')); }}
+        />
       )}
       <SaveButtons draft={color !== null} busy={save.busy} onSave={() => void apply({ accentColor: accent }, t('settings.saved')).then((ok) => ok && setColor(null))} onCancel={() => setColor(null)} />
       <SaveNote note={save.note} />
@@ -549,8 +574,8 @@ function Reach() {
     <section className="panel glass">
       <h2 className="panel-title">{t('settings.reach')}</h2>
       <p className="panel-lead">{t('settings.reachHint')}</p>
-      {status(t('settings.reachUrl'), !!link.publicUrl, link.publicUrl ?? <OsText>{t('settings.reachUrlFix')}</OsText>)}
-      {status(t('settings.reachMail'), link.mail === 'ready', <OsText>{t(MAIL_HINT[link.mail])}</OsText>, link.mail === 'unknown' ? t('settings.reachUnknown') : undefined)}
+      {status(t('settings.reachUrl'), !!link.publicUrl, link.publicUrl ?? <OsText to="/settings/remote">{t('settings.reachUrlFix')}</OsText>)}
+      {status(t('settings.reachMail'), link.mail === 'ready', <OsText to="/settings/email">{t(MAIL_HINT[link.mail])}</OsText>, link.mail === 'unknown' ? t('settings.reachUnknown') : undefined)}
       {link.platformMail && (
         <div className="inline-form glass-inset">
           <div className="field" style={{ flex: '1 1 14rem' }}>
@@ -567,7 +592,7 @@ function Reach() {
           </button>
         </div>
       )}
-      <SaveNote note={test.note} />
+      <SaveNote note={test.note} to="/settings/email" />
       <SwitchRow title={t('settings.selfRegistration')} hint={t('settings.selfRegistrationHint')} checked={data.selfRegistration} disabled={save.busy} onChange={(selfRegistration) => void apply({ selfRegistration })} />
       {link.selfRegistrationOn && !link.selfRegistrationAvailable && <p className="notice notice--warn">{t('settings.reachSelfRegBlocked')}</p>}
       <SaveNote note={save.note} />
@@ -827,6 +852,7 @@ function PaymentsPane() {
 /** Are the donation site and the kiosk really talking to us, and is tuition showing there? */
 function ConnectedApps() {
   const { t } = useTranslation();
+  const dashboard = useDashboardUrl();
   const q = trpc.settings.connectedApps.useQuery(undefined, { refetchInterval: 30_000 }).data;
   if (!q) return null;
   return (
@@ -842,6 +868,8 @@ function ConnectedApps() {
               <div className="setting-row__hint">
                 {s ? t('settings.appLastSeen', { when: ago(s.lastSeenAt) }) : t('settings.appNotSeenHint')}
                 {s?.payUrl && <> {t('settings.appPayUrl')} <a className="link" href={s.payUrl} target="_blank" rel="noreferrer">{s.payUrl.replace(/^https:\/\//, '')}</a></>}
+                {/* For the office only. `payUrl` above is the page parents pay on, and it is printed on bills. */}
+                {s && app === 'donations' && dashboard && <> <a className="link" href={openAppUrl(dashboard, 'donations', '/admin?go=appeals')} target="_blank" rel="noreferrer">{t('settings.appOpenAppeal')}</a></>}
               </div>
             </div>
             <span className={`pill ${tone}`} style={{ flexShrink: 0 }}>{label}</span>
@@ -872,7 +900,7 @@ function StripeAccount() {
       </h2>
       <p className="panel-lead">{t('settings.paymentsHint')}</p>
       {accounts.length === 0 ? (
-        <p className="notice notice--warn" style={{ margin: 0 }}><OsText>{t('settings.paymentsNoAccounts')}</OsText></p>
+        <p className="notice notice--warn" style={{ margin: 0 }}><OsText to="/settings/payments">{t('settings.paymentsNoAccounts')}</OsText></p>
       ) : (
         <>
           <div className="inline-form glass-inset" style={{ marginBlockStart: 0 }}>
@@ -901,8 +929,8 @@ function StripeAccount() {
               {t('common.save')}
             </button>
           </div>
-          <SaveNote note={save.note} />
-          <p className="hint">{ready ? t('settings.paymentsReady') : <OsText>{t('settings.paymentsNotReady')}</OsText>}</p>
+          <SaveNote note={save.note} to="/settings/payments" />
+          <p className="hint">{ready ? t('settings.paymentsReady') : <OsText to="/settings/payments">{t('settings.paymentsNotReady')}</OsText>}</p>
         </>
       )}
     </section>
@@ -1017,7 +1045,7 @@ function WebhookNames() {
       <SaveNote note={save.note} />
       {/* Two standing caveats that are not about the switch's state: one message per payment (this event
           has no digest and no storm gate), and the app cannot tell whether the channel is receiving. */}
-      <p className="hint"><OsText>{t('settings.webhookNamesCaveat')}</OsText></p>
+      <p className="hint"><OsText to="/alerts">{t('settings.webhookNamesCaveat')}</OsText></p>
     </section>
   );
 }

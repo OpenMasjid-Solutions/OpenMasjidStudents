@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 OpenMasjid-Solutions
 /**
- * App-owned settings (CLAUDE.md §6 — NOT a masjid profile injected by the platform; this app
- * collects and owns its own config). Simple typed key/value over the `settings` table: school
+ * App-owned settings (CLAUDE.md §6). The name, logo and contact details may FOLLOW the masjid profile in
+ * OpenMasjidOS (./masjidProfile); everything else this app collects and owns itself. Simple typed key/value over the `settings` table: school
  * name, currency, the external-tuition toggle, self-registration, notification policy, and the
  * Stripe account. NOT mail credentials — see the note on SETTING_KEYS below.
  */
@@ -11,6 +11,7 @@ import { db } from '../db';
 import { settings } from '../db/schema';
 import { DEFAULT_INVOICE_LABEL } from '../billing/period';
 import { reportedPayUrl } from './connectedApps';
+import { followed } from './masjidProfile';
 
 export const SETTING_KEYS = {
   schoolName: 'school_name',
@@ -99,6 +100,11 @@ export const SETTING_KEYS = {
   // JSON — WhatsApp windows the platform told us it had wrongly reported as sent (0.51.0-dev.9). Kept so
   // a second poll of the same incident is not re-reported as a new one; see whatsapp/suspect.ts.
   whatsappSuspect: 'whatsapp_suspect',
+  // The masjid profile in OpenMasjidOS (0.54.0): the last good copy, its logo as a `data:` URI, and the JSON
+  // list of fields that follow it. See masjidProfile.ts.
+  masjidProfile: 'masjid_profile',
+  masjidLogo: 'masjid_logo',
+  masjidFollow: 'masjid_follow',
   // The color the printed artifacts are ruled in (0.47.0). One hex value; see `getAccentColor`.
   accentColor: 'accent_color',
   // JSON — when Donations and Kiosk last called, and what their tuition campaign is doing. See connectedApps.ts.
@@ -135,6 +141,10 @@ export const LOGO_MAX_BYTES = 512 * 1024;
  * surviving from an older build) must not become a way to inject something else.
  */
 export function getSchoolLogo(): string | null {
+  return followed('logo') || ownSchoolLogo();
+}
+/** The logo uploaded here, whether or not it is the one in use. */
+export function ownSchoolLogo(): string | null {
   const v = getSetting(SETTING_KEYS.schoolLogo);
   return v && parseLogoDataUri(v) ? v : null;
 }
@@ -293,7 +303,7 @@ export function setSetting(key: string, value: string): void {
 }
 
 export function getSchoolName(): string {
-  return getSetting(SETTING_KEYS.schoolName) || 'Our Madrasa';
+  return followed('name') || getSetting(SETTING_KEYS.schoolName) || 'Our Madrasa';
 }
 export function getCurrency(): string {
   return getSetting(SETTING_KEYS.currency) || 'usd';
@@ -800,6 +810,18 @@ export interface SchoolContact {
 const EMPTY_CONTACT: SchoolContact = { address: '', phone: '', email: '', website: '', donatePath: '' };
 
 export function getSchoolContact(): SchoolContact {
+  const own = ownSchoolContact();
+  return {
+    ...own,
+    address: followed('address') || own.address,
+    phone: followed('phone') || own.phone,
+    email: followed('email') || own.email,
+    website: followed('website') || own.website,
+  };
+}
+
+/** What the office typed here, whether or not it is what is in use. */
+export function ownSchoolContact(): SchoolContact {
   const raw = getSetting(SETTING_KEYS.schoolContact);
   if (!raw) return { ...EMPTY_CONTACT };
   try {
@@ -847,7 +869,7 @@ export function donationUrl(c: SchoolContact = getSchoolContact()): string {
 }
 
 export function setSchoolContact(patch: Partial<SchoolContact>): void {
-  const next = { ...getSchoolContact(), ...patch };
+  const next = { ...ownSchoolContact(), ...patch }; // their own values only: a followed one is never copied in
   setSetting(SETTING_KEYS.schoolContact, JSON.stringify(next));
 }
 

@@ -10,7 +10,7 @@ import { router, adminProcedure, adminOrFinanceProcedure, auditActor, recordingA
 import { db } from '../db';
 import { families, guardians, guardianFamilies, paymentMethods, autopayEnrollments, alertRecipients, students } from '../db/schema';
 import { rid } from '../db/ids';
-import { SETTING_KEYS, getSchoolName, getCurrency, getSelfRegistrationEnabled, getExternalPaymentsEnabled, setSetting, getChosenStripeAccount, setChosenStripeAccount, getSchoolLogo, setSchoolLogo, getParentEmails, setParentEmails, getParentMailPaused, setParentMailPaused, getWebhookNamesStudent, setWebhookNamesStudent, getSchoolContact, setSchoolContact, getAccentColor, setAccentColor, getSheetTextOverrides, setSheetTextOverrides, donationUrl, getPastDue, setPastDue, getPastDueStaffLast, getProcessingFee, setProcessingFee, getOnboardingText, setOnboardingText } from '../settings';
+import { SETTING_KEYS, getSchoolName, getCurrency, getSelfRegistrationEnabled, getExternalPaymentsEnabled, setSetting, getChosenStripeAccount, setChosenStripeAccount, getSchoolLogo, setSchoolLogo, getParentEmails, setParentEmails, getParentMailPaused, setParentMailPaused, getWebhookNamesStudent, setWebhookNamesStudent, getSchoolContact, setSchoolContact, getAccentColor, setAccentColor, getSheetTextOverrides, setSheetTextOverrides, donationUrl, getPastDue, setPastDue, getPastDueStaffLast, getProcessingFee, setProcessingFee, getOnboardingText, setOnboardingText, getSetting, ownSchoolContact, ownSchoolLogo } from '../settings';
 import { SHEET_TEXT_DEFAULTS, SHEET_TEXT_KEYS, SHEET_TEXT_MAX, SHEET_TEXT_TAGS } from '../people/sheetText';
 import { ONBOARDING_DEFAULTS, ONBOARDING_KEYS, ONBOARDING_MAX, ONBOARDING_TAGS, onboardingWhatsApp, renderOnboarding } from '../people/onboarding';
 import { testFamilyId } from '../settings/testStudent';
@@ -21,8 +21,9 @@ import { ALERT_EVENTS, defaultEvents, listRecipients, sendAlertTest, type AlertE
 import { audit } from '../audit';
 import { mailAvailable, sendTestEmail } from '../mail/notify';
 import { portalBase } from '../auth/invites';
-import { cachedPublicUrl, dashboardUrl, mailStatus, refreshMailStatus } from '../fabric/platform';
+import { cachedPublicUrl, dashboardUrl, mailStatus, refreshMailStatus, refreshMasjidProfile } from '../fabric/platform';
 import { tuitionReady } from '../fabric/provider';
+import { CURRENCIES, MASJID_FIELDS, followedFields, getMasjidProfile, masjidValue, setFollows, type MasjidField } from '../settings/masjidProfile';
 import { connectedApps } from '../settings/connectedApps';
 import { fabricConfigured, config } from '../config';
 import { stripeReady, stripeAccountId, loadStripeKeys } from '../payments/stripe';
@@ -40,27 +41,55 @@ function savedPaymentDetails(): { cards: number; autopay: number } {
   };
 }
 
+/**
+ * The masjid profile beside our own values, for the screen that chooses between them. `own` is what was typed
+ * here and is kept while the masjid's is in use. null when OpenMasjidOS has never told us a profile.
+ */
+function masjidChoices() {
+  const profile = getMasjidProfile();
+  if (!profile) return null;
+  const { address, phone, email, website } = ownSchoolContact();
+  const own: Record<MasjidField, string> = { name: getSetting(SETTING_KEYS.schoolName) ?? '', logo: ownSchoolLogo() ? 'uploaded' : '', address, phone, email, website };
+  const follows = followedFields();
+  return {
+    fields: Object.fromEntries(MASJID_FIELDS.map((f) => [f, { follows: follows.includes(f), masjid: masjidValue(f), own: own[f] }])) as Record<MasjidField, { follows: boolean; masjid: string; own: string }>,
+    /** Suggestions only. Nothing on the server ever applies them. */
+    currency: profile.currency,
+    timeZone: profile.timeZone,
+  };
+}
+
+/** The value in use now, to tell "saved without changing it" from "typed their own". */
+function inUse(field: Exclude<MasjidField, 'logo'>): string {
+  return field === 'name' ? getSchoolName() : getSchoolContact()[field];
+}
+
 export const settingsRouter = router({
-  get: adminProcedure.query(() => ({
-    schoolName: getSchoolName(),
-    currency: getCurrency(),
-    selfRegistration: getSelfRegistrationEnabled(),
-    externalPayments: getExternalPaymentsEnabled(),
-    logo: getSchoolLogo(),
-    contact: getSchoolContact(),
-    /** What the website + donations path actually resolve to, so Settings shows the line a parent will
-     *  read rather than making an admin assemble it in their head. */
-    donateUrl: donationUrl(),
-    dateFormat: getDateFormat(),
-    accentColor: getAccentColor(),
-    /** The school's own time (0.54.0): when the nightly jobs run, and what day "today" is. */
-    timeZone: getTimeZone(),
-    /** False while it is only the server's own zone, which on a masjid's box is very often plain UTC. */
-    timeZoneChosen: getChosenTimeZone() !== null,
-    timeZones: [...new Set([getTimeZone(), 'UTC', ...Intl.supportedValuesOf('timeZone')])].sort(),
-    /** Rendered samples, so the settings screen shows each option rather than naming it. */
-    dateFormats: DATE_FORMATS.map((f) => ({ value: f, sample: DATE_FORMAT_SAMPLES[f] })),
-  })),
+  get: adminProcedure.query(async () => {
+    await refreshMasjidProfile(); // at most once a minute, so a change made in OpenMasjidOS is here on the way back
+    return {
+      masjid: masjidChoices(),
+      schoolName: getSchoolName(),
+      currency: getCurrency(),
+      currencyChosen: !!getSetting(SETTING_KEYS.currency),
+      selfRegistration: getSelfRegistrationEnabled(),
+      externalPayments: getExternalPaymentsEnabled(),
+      logo: getSchoolLogo(),
+      contact: getSchoolContact(),
+      /** What the website + donations path actually resolve to, so Settings shows the line a parent will
+       *  read rather than making an admin assemble it in their head. */
+      donateUrl: donationUrl(),
+      dateFormat: getDateFormat(),
+      accentColor: getAccentColor(),
+      /** The school's own time (0.54.0): when the nightly jobs run, and what day "today" is. */
+      timeZone: getTimeZone(),
+      /** False while it is only the server's own zone, which on a masjid's box is very often plain UTC. */
+      timeZoneChosen: getChosenTimeZone() !== null,
+      timeZones: [...new Set([getTimeZone(), 'UTC', ...Intl.supportedValuesOf('timeZone')])].sort(),
+      /** Rendered samples, so the settings screen shows each option rather than naming it. */
+      dateFormats: DATE_FORMATS.map((f) => ({ value: f, sample: DATE_FORMAT_SAMPLES[f] })),
+    };
+  }),
 
   /**
    * The handful of settings the NON-admin screens need (0.47.0).
@@ -103,6 +132,7 @@ export const settingsRouter = router({
   logoSet: adminProcedure.input(z.object({ dataUri: z.string().max(1_400_000).nullable() })).mutation(({ ctx, input }) => {
     try {
       setSchoolLogo(input.dataUri);
+      setFollows('logo', false); // an upload, or "no logo", is this school's own choice
     } catch {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'That file isn’t a PNG, JPEG or WebP image under 512 KB. Try exporting it again.' });
     }
@@ -110,11 +140,19 @@ export const settingsRouter = router({
     return { ok: true as const };
   }),
 
+  /** Use the masjid's value for one field, or go back to our own. Our own is kept either way. */
+  masjidFollow: adminProcedure.input(z.object({ field: z.enum(MASJID_FIELDS), on: z.boolean() })).mutation(({ ctx, input }) => {
+    if (input.on && !masjidValue(input.field)) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Your masjid profile doesn’t have that yet. Add it in OpenMasjidOS first.' });
+    setFollows(input.field, input.on);
+    audit(auditActor(ctx), 'settings.masjidFollow', { entity: 'settings', detail: input });
+    return { ok: true as const };
+  }),
+
   set: adminProcedure
     .input(
       z.object({
         schoolName: z.string().trim().max(160).optional(),
-        currency: z.enum(['usd', 'cad', 'gbp', 'eur']).optional(),
+        currency: z.enum(CURRENCIES).optional(),
         selfRegistration: z.boolean().optional(),
         externalPayments: z.boolean().optional(),
         dateFormat: z.enum(DATE_FORMATS).optional(),
@@ -135,13 +173,28 @@ export const settingsRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => {
-      if (input.schoolName !== undefined) setSetting(SETTING_KEYS.schoolName, input.schoolName);
+      // A followed field that comes back unchanged stays followed: pressing Save on the phone number must not
+      // freeze today's masjid address into this app. Anything else typed is the school's own from now on.
+      const typed = (f: Exclude<MasjidField, 'logo'>, v: string | undefined) => {
+        if (v === undefined || (followedFields().includes(f) && v === inUse(f))) return undefined;
+        setFollows(f, false);
+        return v;
+      };
+      const schoolName = typed('name', input.schoolName);
+      if (schoolName !== undefined) setSetting(SETTING_KEYS.schoolName, schoolName);
       if (input.currency !== undefined) setSetting(SETTING_KEYS.currency, input.currency);
       if (input.selfRegistration !== undefined) setSetting(SETTING_KEYS.selfRegistration, input.selfRegistration ? '1' : '0');
       if (input.externalPayments !== undefined) setSetting(SETTING_KEYS.externalPayments, input.externalPayments ? '1' : '0');
       if (input.dateFormat !== undefined) setDateFormat(input.dateFormat);
       if (input.timeZone !== undefined) setTimeZone(input.timeZone);
-      if (input.contact !== undefined) setSchoolContact(input.contact);
+      if (input.contact !== undefined) {
+        const own = { ...input.contact };
+        for (const f of ['address', 'phone', 'email', 'website'] as const) {
+          own[f] = typed(f, own[f]);
+          if (own[f] === undefined) delete own[f];
+        }
+        setSchoolContact(own);
+      }
       if (input.accentColor !== undefined) setAccentColor(input.accentColor);
       // Key names only — an address and a phone number are the masjid's, but there is no reason to
       // copy them into the audit trail to record that they changed (§14).

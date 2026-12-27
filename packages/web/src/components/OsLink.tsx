@@ -10,9 +10,16 @@ export function useDashboardUrl(): string | null {
   return trpc.settings.dashboardUrl.useQuery(undefined, { enabled: role === 'admin', staleTime: 5 * 60_000 }).data?.url ?? null;
 }
 
-/** A sentence, with the first "OpenMasjidOS" in it made a link. */
-export function OsText({ children }: { children: string }) {
-  const url = useDashboardUrl();
+/** The OpenMasjidOS pages we send an admin to. A version too old to have one opens its dashboard. */
+export type OsPage = '/settings/profile' | '/settings/payments' | '/settings/email' | '/settings/remote' | '/settings/whatsapp' | '/settings/advanced' | '/alerts';
+
+/** Another app's page, through OpenMasjidOS, which is the one that knows where that app lives. */
+export const openAppUrl = (dashboard: string, app: string, to: string) => `${new URL(`/open/${app}`, dashboard).href}?to=${encodeURIComponent(to)}`;
+
+/** A sentence, with the first "OpenMasjidOS" in it made a link to the page that helps. */
+export function OsText({ children, to = '/' }: { children: string; to?: OsPage | '/' }) {
+  const dashboard = useDashboardUrl();
+  const url = dashboard && new URL(to, dashboard).href;
   const at = children.indexOf('OpenMasjidOS');
   if (!url || at < 0) return <>{children}</>;
   return (

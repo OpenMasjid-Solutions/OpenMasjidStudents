@@ -180,7 +180,7 @@ export function Readmissions() {
               <Copy size={13} /> {t('common.copy')}
             </button>
           </div>
-          {!link.url && <p className="notice"><OsText>{t('readmission.linkNoUrl')}</OsText></p>}
+          {!link.url && <p className="notice"><OsText to="/settings/remote">{t('readmission.linkNoUrl')}</OsText></p>}
         </section>
       )}
 
