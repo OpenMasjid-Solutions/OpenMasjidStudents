@@ -57,8 +57,8 @@ not load. A bank payment still settling on the old account is found by the daily
 as that account is still in OpenMasjidOS.
 
 **More than one account** (0.54.0, `tuitionAccounts`). CHARGING uses the chosen account alone, here and in the other
-apps: Donations refuses tuition it cannot charge there, and Kiosk must refuse it when its card reader is on a
-different account (contract §11.0c, which also says what Kiosk does today). Everything that READS Stripe still looks
+apps: Donations refuses tuition it cannot charge there, and Kiosk refuses it when its card reader is on a
+different account (contract §11.0c). Everything that READS Stripe still looks
 in every account in the vault, because older versions of both apps, and payments from before the office changed
 account, can have tuition in another one.
 

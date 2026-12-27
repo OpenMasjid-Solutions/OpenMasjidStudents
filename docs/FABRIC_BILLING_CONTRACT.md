@@ -112,11 +112,11 @@ app just gave you.
   not know whether one is named, because Students has not answered yet. When Students answers and names none, use your
   own appeal's account.
 - **Kiosk: if the card reader is on a different account from `stripeAccountId`, refuse the payment** (the owner's
-  decision, 2026-12-27). A reader is registered to one account, so the kiosk cannot switch by itself. Refuse before
+  decision, 2026-12-27, Kiosk `0df050b`). A reader is registered to one account, so the kiosk cannot switch by itself. Refuse before
   anything reaches Stripe, tell the parent that nothing was charged, and tell the office to move the reader to the
-  account Students chose. This includes a tuition appeal that is already live. When Students names no account, the
-  reader's account is used. **Not in Kiosk yet** as of its commit `a8d146d`, which warns the office about an appeal
-  that is already live but still takes the payment.
+  account Students chose. This includes a tuition appeal that is already live. Refuse too when the
+  accounts cannot be compared (Stripe keys typed into Kiosk by hand), or Students has not answered yet. When Students
+  answers and names none, use the reader's account.
 - **Whichever account you charge, send its vault id** as `externalRef.stripeAccountId` in `record-payment`. It
   is where a refund looks first. This app checks with Stripe before it refunds, so a wrong id cannot misdirect
   money.
