@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 OpenMasjid-Solutions
 import { describe, it, expect } from 'vitest';
-import { DailyCeiling, LoginLimiter, SubmitLimiter } from './rateLimit';
-import { foldIpForKey } from './origin';
+import { freshApp } from '../../test/harness';
+
+// DailyCeiling reads the school's time zone from the database, so bind a throwaway one before importing it.
+await freshApp();
+const { DailyCeiling, LoginLimiter, SubmitLimiter } = await import('./rateLimit');
+const { foldIpForKey } = await import('./origin');
 
 describe('LoginLimiter', () => {
   it('allows attempts until the failure threshold, then blocks', () => {
