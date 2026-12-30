@@ -69,6 +69,12 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
   bottom on a phone, where Settings is in the ⋯ menu. If you opened the app from OpenMasjidOS, the top bar also
   takes you home and to your other apps. **Those links open in the same tab, so save what you are typing first.**
   Nothing works differently, and the parent portal looks as it did.
+- **The office and finance pages have a color of their own: the amber of the app's icon.** If you prefer the
+  neutral look, choose Plain under Appearance in OpenMasjidOS. It changes every app together.
+- The top bar has a search for pages. Press `/` or Ctrl+K. If you opened the app from OpenMasjidOS, it finds your
+  other apps and OpenMasjidOS settings too. It does not search students.
+- The top bar shows your masjid's name and the same clock as OpenMasjidOS. Your school's name stays on your own
+  pages and papers.
 - The background is now one plain color, dark or light. The patterns and moving colors are gone.
 - Links can open one exact screen, a family's record for example. A link only shows the screen. It never saves,
   sends or charges anything, and people without access see their normal first page.

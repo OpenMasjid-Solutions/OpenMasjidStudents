@@ -5,7 +5,7 @@
  * relay every open tab polls, and the page itself, which carries the last known look so a direct visit is
  * drawn in the right theme from the first frame rather than flashing dark and then changing.
  *
- * No secrets, and no data about anybody: a theme and an accent.
+ * No secrets, and no data about anybody: a theme, an accent and a style.
  */
 import { config } from '../config';
 
@@ -41,6 +41,7 @@ async function ask(): Promise<Record<string, unknown>> {
 export interface InlineLook {
   theme?: 'dark' | 'light' | 'system';
   accent?: string;
+  style?: 'colorful' | 'plain';
 }
 
 /** The parts worth having before first paint, each checked: this is written into a page. */
@@ -50,14 +51,16 @@ export function inlineLook(body: Record<string, unknown>): InlineLook {
   return {
     ...(theme === 'dark' || theme === 'light' || theme === 'system' ? { theme } : {}),
     ...(word(body.accent) ? { accent: word(body.accent) } : {}),
+    ...(body.style === 'colorful' || body.style === 'plain' ? { style: body.style } : {}),
   };
 }
 
 /**
  * Applies the look before the stylesheet's first paint. `omos-follow-appearance` and `omos-prefs` are the keys
- * lib/appearance.ts and lib/prefs.ts write: somebody who picked their own theme here keeps it.
+ * lib/appearance.ts and lib/prefs.ts write: somebody who picked their own theme here keeps it. The style is
+ * always OpenMasjidOS's.
  */
-const BOOT = `(function(l){var d=document.documentElement,p={};try{p=JSON.parse(localStorage.getItem('omos-prefs'))||{};if(localStorage.getItem('omos-follow-appearance')==='0')l={}}catch(e){}window.__OMOS_LOOK__=l;var t=l.theme||p.theme||'dark';if(t==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.setAttribute('data-theme',t==='light'?'light':'dark')})`;
+const BOOT = `(function(l){var d=document.documentElement,p={},own=0;try{p=JSON.parse(localStorage.getItem('omos-prefs'))||{};own=localStorage.getItem('omos-follow-appearance')==='0'}catch(e){}window.__OMOS_LOOK__=l;d.setAttribute('data-style',(l.style||p.style)==='plain'?'plain':'colorful');var t=(!own&&l.theme)||p.theme||'dark';if(t==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.setAttribute('data-theme',t==='light'?'light':'dark')})`;
 
 /** The SPA shell for one request: its mount prefix, and the last look we know. */
 export function renderShell(rawIndex: string, base: string): string {

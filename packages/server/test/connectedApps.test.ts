@@ -182,10 +182,10 @@ describe('the look of the page before it is drawn', () => {
   it('carries the last known look, and nothing that could run', async () => {
     const { renderShell, _setAppearanceForTest } = await import('../src/http/appearance');
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }));
-    _setAppearanceForTest({ theme: 'light', accent: 'gold', wallpaper: '</script><script>alert(1)', wallpaperImage: 'data:image/png;base64,AAAA' });
+    _setAppearanceForTest({ theme: 'light', accent: 'gold', style: 'plain', wallpaper: '</script><script>alert(1)', wallpaperImage: 'data:image/png;base64,AAAA' });
     const html = renderShell('<html><head></head></html>', '/students');
     expect(html).toContain('<base href="/students/">');
-    expect(html).toContain('({"theme":"light","accent":"gold"})</script>');
+    expect(html).toContain('({"theme":"light","accent":"gold","style":"plain"})</script>');
     expect(html).not.toMatch(/alert|AAAA/);
     expect(html.match(/<\/script>/g)).toHaveLength(1);
     _setAppearanceForTest(null);

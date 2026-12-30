@@ -30,6 +30,20 @@ describe('the #omos= hand-off', () => {
     expect(Object.keys(saved).filter((k) => k.startsWith('wallpaper'))).toEqual([]);
   });
 
+  it('takes the style, also when somebody picked their own theme here, and nothing it does not know', async () => {
+    const { hydrateAppearance, stopFollowing, fetchOmosAppearance } = await import('./appearance');
+    const saved = () => JSON.parse(store.get('omos-prefs')!) as Record<string, unknown>;
+    address.hash = `#${omos({ theme: 'light', s: 'plain' })}`;
+    hydrateAppearance();
+    expect(saved()).toMatchObject({ theme: 'light', style: 'plain' });
+    stopFollowing();
+    for (const [style, kept] of [['colorful', 'colorful'], ['neon', 'colorful'], ['plain', 'plain']]) {
+      vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ theme: 'dark', style })));
+      await fetchOmosAppearance();
+      expect(saved()).toMatchObject({ theme: 'light', style: kept });
+    }
+  });
+
   it('leaves the jump link, and anything else in the hash', async () => {
     const { hydrateAppearance } = await import('./appearance');
     for (const look of [omos({ theme: 'light' }), 'omos=not-json']) {

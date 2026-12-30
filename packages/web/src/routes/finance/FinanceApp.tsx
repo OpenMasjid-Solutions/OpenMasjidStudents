@@ -7,6 +7,7 @@
  *  Finance gets the year view read-only — it can read the grid and print it, but changing which
  *  optional columns show (guardian contact details among them) is admin-only, so `canConfigure` is
  *  false. */
+import { Fragment } from 'react';
 import { WindowsProvider } from '../../components/Windows';
 import { SchoolProvider } from '../../components/SchoolTabs';
 import { AppShell } from '../../components/AppShell';
@@ -19,7 +20,7 @@ import { Students } from '../admin/Students';
 
 export function FinanceApp({ lan }: { lan: boolean }) {
   const utils = trpc.useUtils();
-  const [place, setPlace] = useArrival('finance', lan);
+  const { place, setPlace, find, visit } = useArrival('finance', lan);
   const section: FinanceSection = place.section === 'classes' ? 'year' : place.section === 'students' ? 'students' : 'billing';
   const setSection = (s: FinanceSection) => setPlace({ section: s === 'year' ? 'classes' : s });
   const onSignedOut = () => void utils.auth.session.invalidate();
@@ -29,9 +30,9 @@ export function FinanceApp({ lan }: { lan: boolean }) {
           switcher — and a finance account limited to one school (Settings → Team & access) sees only that
           one's tab. Without the provider those screens would render with no switcher at all. */}
       <SchoolProvider>
-        <AppShell items={FINANCE_ITEMS} active={section} onNavigate={(s) => setSection(s as FinanceSection)} onSignedOut={onSignedOut}>
+        <AppShell role="finance" items={FINANCE_ITEMS} active={section} onNavigate={(s) => setSection(s as FinanceSection)} onFind={find} onSignedOut={onSignedOut}>
           <OpenRecord place={place} readOnly />
-          {section === 'year' ? <YearView canConfigure={false} /> : section === 'students' ? <Students readOnly place={place} /> : <Billing canManagePlans={false} place={place} />}
+          <Fragment key={visit}>{section === 'year' ? <YearView canConfigure={false} /> : section === 'students' ? <Students readOnly place={place} /> : <Billing canManagePlans={false} place={place} />}</Fragment>
         </AppShell>
       </SchoolProvider>
     </WindowsProvider>

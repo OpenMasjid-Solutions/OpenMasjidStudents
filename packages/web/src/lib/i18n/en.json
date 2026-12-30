@@ -583,6 +583,33 @@
     "chargeResult": "Charged {{created}} of {{targeted}}. {{attached}} went onto an invoice that was already open; the rest wait for the next generation.",
     "confirmCharge": "Charge {{count}} students? This adds a new line each time it runs."
   },
+  "find": {
+    "label": "Search",
+    "placeholder": "Search pages",
+    "placeholderAll": "Search pages, apps and settings",
+    "results": "Results",
+    "pages": "Pages",
+    "stopped": "Stopped",
+    "everywhere": "Search all devices & settings in OpenMasjidOS",
+    "none": "Nothing found. Try another word.",
+    "count_one": "{{count}} result",
+    "count_other": "{{count}} results",
+    "os": {
+      "home": "Home",
+      "topology": "Topology",
+      "devices": "Devices",
+      "apps": "Apps",
+      "store": "App Store",
+      "alerts": "Alerts",
+      "files": "Files",
+      "settings": "Settings",
+      "profile": "Masjid profile",
+      "appearance": "Appearance",
+      "payments": "Payments",
+      "messaging": "Messaging",
+      "remote": "Remote access"
+    }
+  },
   "nav": {
     "dashboard": "Dashboard",
     "students": "Students",

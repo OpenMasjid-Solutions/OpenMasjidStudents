@@ -13,8 +13,10 @@ export function useDashboardUrl(): string | null {
 /** The OpenMasjidOS pages we send an admin to. A version too old to have one opens its dashboard. */
 export type OsPage = '/settings/profile' | '/settings/payments' | '/settings/email' | '/settings/remote' | '/settings/whatsapp' | '/settings/advanced' | '/alerts';
 
-/** Another app's page, through OpenMasjidOS, which is the one that knows where that app lives. */
-export const openAppUrl = (dashboard: string, app: string, to: string) => `${new URL(`/open/${app}`, dashboard).href}?to=${encodeURIComponent(to)}`;
+/** Another app, through OpenMasjidOS, which is the one that knows where that app lives. */
+export const appUrl = (dashboard: string, app: string) => new URL(`/open/${encodeURIComponent(app)}`, dashboard).href;
+/** One page of it. */
+export const openAppUrl = (dashboard: string, app: string, to: string) => `${appUrl(dashboard, app)}?to=${encodeURIComponent(to)}`;
 
 /** A sentence, with the first "OpenMasjidOS" in it made a link to the page that helps. */
 export function OsText({ children, to = '/' }: { children: string; to?: OsPage | '/' }) {

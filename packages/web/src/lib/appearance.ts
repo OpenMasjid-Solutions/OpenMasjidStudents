@@ -10,8 +10,9 @@
  *   2. live sync: poll our own same-origin relay (GET /api/public/appearance → the server fetches the
  *      platform) every 45s + on window focus, so a theme change in the OS reaches an open portal tab.
  * A manual theme change in-app turns following OFF (stopFollowing) so we stop overriding the user's
- * choice; opening again from the dashboard re-adopts. Presentation only — the `#omos` fragment is
- * attacker-craftable, so we read theme/accent and NOTHING security-relevant.
+ * choice; opening again from the dashboard re-adopts. Colorful or plain has no switch here, so it always
+ * follows. Presentation only — the `#omos` fragment is attacker-craftable, so we read theme/accent/style
+ * and NOTHING security-relevant.
  */
 import { useEffect } from 'react';
 import { prefsStore } from './prefs';
@@ -48,12 +49,18 @@ function normTheme(v: unknown): Prefs['theme'] {
 interface OmosAppearance {
   theme?: string;
   accent?: string;
+  style?: string;
+  /** What the fragment calls `style`. */
+  s?: string;
 }
 
-/** Map the OS appearance payload to a prefs patch — theme and accent only. NOT language (this app owns
+/** Map the OS appearance payload to a prefs patch — theme, accent and style only. NOT language (this app owns
  *  its own i18n), and not a wallpaper: an older OpenMasjidOS still sends one, and it is ignored. */
 function appearancePatch(p: OmosAppearance): Partial<Prefs> {
   const out: Partial<Prefs> = {};
+  const style = p.style ?? p.s;
+  if (style === 'colorful' || style === 'plain') out.style = style;
+  if (!following()) return out;
   if (p.theme != null) out.theme = normTheme(p.theme);
   if (typeof p.accent === 'string') out.accent = p.accent;
   return out;
@@ -85,27 +92,25 @@ export function hydrateAppearance(): void {
     // A direct visit: the page itself carries the last look the server knew (http/appearance.ts), which is
     // what stops a light dashboard's app flashing dark until the first poll answers.
     const look = (window as { __OMOS_LOOK__?: OmosAppearance }).__OMOS_LOOK__;
-    if (look && Object.keys(look).length && following()) prefsStore.patch(appearancePatch(look));
+    if (look) prefsStore.patch(appearancePatch(look));
     return;
   }
   setFollowing(true);
   prefsStore.patch(appearancePatch(omos));
 }
 
-/** One-shot pull of the OS's current appearance via our same-origin relay. No-op when not following. */
+/** One-shot pull of the OS's current appearance via our same-origin relay. */
 export async function fetchOmosAppearance(): Promise<void> {
-  if (!following()) return;
   try {
     const res = await fetch(withBase('/api/public/appearance'), { credentials: 'omit' });
-    if (!res.ok || !following()) return;
+    if (!res.ok) return;
     prefsStore.patch(appearancePatch((await res.json()) as OmosAppearance));
   } catch {
     /* platform offline — keep the current look (the #omos fragment, if any, already themed us) */
   }
 }
 
-/** Live-sync the OS appearance while embedded + following: poll every 45s and on window focus. Each
- *  poll is a no-op when following is off (a manual override), so the effect need not re-run on that. */
+/** Live-sync the OS appearance while embedded: poll every 45s and on window focus. */
 export function useOmosAppearanceSync(embedded: boolean): void {
   useEffect(() => {
     if (!embedded) return;

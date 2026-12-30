@@ -1986,6 +1986,13 @@ decoration**.
 > and the sign-in pages keep the glass, and `console.test.ts` fails if a staff rule could reach them. A color for
 > the staff panel therefore goes in `console.css`, not `tokens.css`. The year view prints from inside this shell,
 > so whatever `.staff-console` colors must be turned to ink again in the print block of `console-pages.css`.
+>
+> **It has two styles, and OpenMasjidOS picks: Colorful (the default) or Plain** (`data-style` on `<html>`, from the
+> `#omos=` hand-off, the appearance relay and `settings.shell`). Colorful gives staff pages this app's own amber,
+> whichever accent is chosen, on raised cards; Plain is the accent on flat ones. Draw a panel on `--card` and what
+> is sunk into it on `--well`, never on `--bg`, or it is right in only one of the two. **The name in the staff top
+> bar is the MASJID's**, from `settings.shell`, and blank if OpenMasjidOS has none; the school's own name is used
+> there only without OpenMasjidOS.
 
 > This line said "emerald primary, gold accents" until 0.52.0-dev.18 and had never been true of this
 > repo: `tokens.css` is the platform's port and has always been cyan `#22D3EE`. Corrected rather than
@@ -2385,6 +2392,7 @@ must point at the same commit lineage. Commit messages per house style (`chore: 
   | the calendar or the roster tree | `structure/*`, `schools/index.ts` |
   | a screen that stutters, jitters or scrolls badly | `styles/shell.css`'s paint-cost block (§15) — count the `backdrop-filter` surfaces first, then `lib/money.ts` |
   | a link into the app (`?go=`, `&open=`), or what one may open | `lib/adminPath.ts` for the lists and who may, `components/Jump.tsx` for the opening. **A link shows; it never saves, sends or charges** (`docs/JUMP_LINKS.md`) |
+  | what the search in the staff top bar finds | `lib/search.ts`. It lists pages, and who may see one is `lib/adminPath.ts`'s `arrivalFor`, the links' own rule |
   | the school's name, logo or contact showing the wrong thing | `settings/masjidProfile.ts` (yours, or the masjid's), read through `settings/index.ts` |
   | which student fields exist, who may see one, whether it is the CHILD's or the HOUSEHOLD's, or what an office switched off | `people/fields.ts` (§5's medical wall, §9) |
   | which class a child is in, or was in on a date | `structure/enrollment.ts` — never `UPDATE students SET class_id` |

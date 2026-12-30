@@ -44,8 +44,8 @@ const lum = (c: Rgb) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.
 const contrast = (a: Rgb, b: Rgb) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
 
 const SCOPE = ':is(.staff-console, .staff-console ~ .toast-wrap)';
-const tokens = (theme: string, accent: string) => {
-  const on = [SCOPE, `[data-accent='${accent}'] ${SCOPE}`, ...(theme === 'light' ? [`[data-theme='light'] ${SCOPE}`, `[data-theme='light'][data-accent='${accent}'] ${SCOPE}`] : [])];
+const tokens = (theme: string, accent: string, style = 'plain') => {
+  const on = [SCOPE, `[data-accent='${accent}'] ${SCOPE}`, ...(theme === 'light' ? [`[data-theme='light'] ${SCOPE}`, `[data-theme='light'][data-accent='${accent}'] ${SCOPE}`] : []), ...(style === 'colorful' ? [`[data-style='colorful'] ${SCOPE}`, ...(theme === 'light' ? [`[data-theme='light'][data-style='colorful'] ${SCOPE}`] : [])] : [])];
   const out: Record<string, string> = {};
   // A light rule beats a bright accent: more attributes, or later at the same number.
   for (const selector of on) for (const r of rules(shell)) if (r.selector === selector) for (const m of r.body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) out[m[1]!] = m[2]!;
@@ -54,24 +54,39 @@ const tokens = (theme: string, accent: string) => {
 
 describe('every color can be read', () => {
   for (const theme of ['dark', 'light'])
-    for (const accent of ['cyan', 'teal', 'sky', 'violet', 'gold'])
-      it(`${theme}, ${accent}`, () => {
-        const t = tokens(theme, accent);
-        const c = (name: string) => rgb(t[name]!);
+    for (const [style, accent] of [...['cyan', 'teal', 'sky', 'violet', 'gold'].map((a) => ['plain', a]), ['colorful', 'cyan'], ['colorful', 'teal']] as [string, string][])
+      it(`${theme}, ${style}, ${accent}`, () => {
+        const t = tokens(theme, accent, style);
+        const c = (name: string): Rgb => {
+          const to = /^var\((--[\w-]+)\)$/.exec(t[name]!);
+          return to ? c(to[1]!) : rgb(t[name]!);
+        };
         const bg = c('--bg');
-        const soft = mix(c('--accent'), bg, parseFloat(t['--accent-soft-mix']!) / 100);
+        const soft = mix(c('--accent'), c('--card'), parseFloat(t['--accent-soft-mix']!) / 100);
         const low: string[] = [];
         const check = (what: string, ratio: number, least: number) => ratio < least && low.push(`${what} ${ratio.toFixed(2)}`);
         for (const under of ['--bg', '--surface-1', '--row-hover'])
           for (const ink of ['--text-1', '--text-2', '--text-3', '--text-4', '--ok', '--warn', '--bad', '--accent']) check(`${ink} on ${under}`, contrast(c(ink), c(under)), 4.5);
         for (const ink of ['--text-1', '--text-2', '--text-3']) check(`${ink} on the bar`, contrast(c(ink), c('--surface-2')), 4.5);
         check('the open tab', contrast(c('--accent'), soft), 4.5);
+        for (const ink of ['--text-1', '--text-3']) check(`${ink} on the page's name band`, contrast(c(ink), soft), 4.5);
         check('a filled button', contrast(c('--on-accent'), c('--accent')), 4.5);
         check('a filled button, pointed at', contrast(c('--on-accent'), mix(c('--accent'), c('--text-1'), 0.88)), 4.5);
         check('a delete button', contrast(c('--on-solid'), c('--bad-solid')), 4.5);
-        check('the edge of a box', contrast(c('--control-line'), bg), 3);
+        check('the edge of a box', Math.min(contrast(c('--control-line'), bg), contrast(c('--control-line'), c('--card'))), 3);
         expect(low).toEqual([]);
       });
+});
+
+describe('colorful', () => {
+  it('is this app’s own amber, whichever accent is picked; plain is the accent', () => {
+    expect([tokens('dark', 'violet', 'colorful')['--accent'], tokens('light', 'violet', 'colorful')['--accent']]).toEqual(['#e5ab2e', '#856404']);
+    expect([tokens('dark', 'violet')['--accent'], tokens('light', 'violet')['--accent']]).toEqual(['#a78bfa', '#6d28d9']);
+  });
+
+  it('comes after the accents in the sheet, which weigh the same', () => {
+    expect(shell.indexOf("[data-style='colorful'] :is(")).toBeGreaterThan(shell.lastIndexOf("[data-accent='"));
+  });
 });
 
 describe('the year view on paper', () => {

@@ -28,6 +28,7 @@ describe('the top bar', () => {
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Display"');
     expect(html).not.toContain('aria-label="Mine"'); // it says that it is off
+    expect(html.match(/c-dot--off/g)).toHaveLength(1);
   });
 
   it('still has a tab for this app when OpenMasjidOS sends no list', () => {
@@ -35,6 +36,6 @@ describe('the top bar', () => {
   });
 
   it('no other link to OpenMasjidOS opens a new tab', () => {
-    for (const f of ['OsLink.tsx', 'FromMasjid.tsx', 'TopBar.tsx']) expect(readFileSync(new URL(f, import.meta.url), 'utf8'), f).not.toContain('_blank');
+    for (const f of ['OsLink.tsx', 'FromMasjid.tsx', 'TopBar.tsx', 'Search.tsx']) expect(readFileSync(new URL(f, import.meta.url), 'utf8'), f).not.toContain('_blank');
   });
 });

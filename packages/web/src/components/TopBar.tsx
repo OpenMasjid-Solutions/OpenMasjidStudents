@@ -12,8 +12,9 @@ import { stopFollowing } from '../lib/appearance';
 import { AppIcon } from './AppIcon';
 import { Clock } from './Clock';
 import { MasjidMark } from './Glyphs';
-import { useDashboardUrl } from './OsLink';
+import { appUrl, useDashboardUrl } from './OsLink';
 import type { RailItem } from './Rail';
+import { Search } from './Search';
 import { useWindows } from './Windows';
 
 /** Loaded on demand: it carries the whole CHANGELOG.md, which is read about once per update. */
@@ -54,15 +55,25 @@ export function BarStart({ home, apps }: { home: string | null; apps: App[] }) {
             );
           const label = a.running ? a.name : t('nav.appOff', { name: a.name });
           return (
-            <a key={a.id} className="c-apptab" href={new URL(`/open/${encodeURIComponent(a.id)}`, home).href} aria-label={label} title={label}>
+            <a key={a.id} className="c-apptab" href={appUrl(home, a.id)} aria-label={label} title={label}>
               <AppIcon id={a.id} />
-              <i className={cn('c-dot', a.running && 'c-dot--ok')} aria-hidden="true" />
+              <i className={cn('c-dot', a.running ? 'c-dot--ok' : 'c-dot--off')} aria-hidden="true" />
             </a>
           );
         })}
       </div>
     </>
   );
+}
+
+export interface ShellProps {
+  role: 'admin' | 'finance';
+  items: RailItem[];
+  active: string;
+  onNavigate: (id: string) => void;
+  /** Go to a page the search found, by its `?go=` name (lib/adminPath.ts). */
+  onFind: (go: string) => void;
+  onSignedOut: () => void;
 }
 
 /** A round button in the bar and what it opens. A press on anything inside closes it. */
@@ -107,12 +118,16 @@ function BarMenu({ icon: Icon, label, className, children }: { icon: LucideIcon;
   );
 }
 
-export function TopBar({ items, active, onNavigate, onSignedOut }: { items: RailItem[]; active: string; onNavigate: (id: string) => void; onSignedOut: () => void }) {
+export function TopBar({ role, items, active, onNavigate, onFind, onSignedOut }: ShellProps) {
   const { t } = useTranslation();
   const { windows, open, restore } = useWindows();
   usePrefs(); // the menu below reads the theme off the page
   const home = useDashboardUrl();
   const shell = trpc.settings.shell.useQuery(undefined, { refetchInterval: 30_000 }).data;
+  const style = shell?.style;
+  useEffect(() => {
+    if (style) prefsStore.patch({ style });
+  }, [style]);
   const version = trpc.health.useQuery(undefined, { retry: false }).data?.version;
   const logout = trpc.auth.logout.useMutation({ onSettled: onSignedOut });
   const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
@@ -136,9 +151,10 @@ export function TopBar({ items, active, onNavigate, onSignedOut }: { items: Rail
       <div className="c-topbar__start">
         <BarStart home={home} apps={shell?.apps ?? []} />
       </div>
-      <span className="c-masjid">{shell && <bdi>{shell.schoolName}</bdi>}</span>
+      <span className="c-masjid">{shell && <bdi>{shell.name}</bdi>}</span>
       <div className="c-tray">
-        <Clock />
+        <Search role={role} home={home} apps={shell?.apps ?? []} onFind={onFind} />
+        {shell && <Clock clock={shell.clock} />}
         {windows.length > 0 && (
           <BarMenu icon={AppWindow} label={t('nav.openWindows')}>
             {windows.map((w) => (

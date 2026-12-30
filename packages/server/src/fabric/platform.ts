@@ -214,36 +214,52 @@ export interface ShellApp {
   running: boolean;
   self: boolean;
 }
+/** What OpenMasjidOS's own top bar shows. `style` and `clock` are null on a version that does not send them. */
+export interface Shell {
+  masjidName: string;
+  style: 'colorful' | 'plain' | null;
+  /** `timezone` is '' for the browser's own. */
+  clock: { show: boolean; hour24: boolean; timezone: string } | null;
+  apps: ShellApp[];
+}
+const NO_SHELL: Shell = { masjidName: '', style: null, clock: null, apps: [] };
 const SHELL_TTL_MS = 15_000;
-let shellApps: ShellApp[] = [];
+let shell = NO_SHELL;
 let shellAskedAt = 0;
-let shellAsking: Promise<ShellApp[]> | null = null;
+let shellAsking: Promise<Shell> | null = null;
 
-function readShellApps(raw: unknown): ShellApp[] | null {
-  const body = raw as { v?: unknown; apps?: unknown } | null;
+function readShell(raw: unknown): Shell | null {
+  const body = raw as { v?: unknown; masjidName?: unknown; style?: unknown; clock?: unknown; apps?: unknown } | null;
   if (body?.v !== 1 || !Array.isArray(body.apps)) return null;
   const self = config.omosAppId || 'students';
-  return (body.apps as unknown[]).slice(0, 50).flatMap((a) => {
+  const clock = body.clock && typeof body.clock === 'object' ? (body.clock as Record<string, unknown>) : null;
+  const apps = (body.apps as unknown[]).slice(0, 50).flatMap((a) => {
     const { id, name, running } = (a ?? {}) as Record<string, unknown>;
     if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id) || typeof name !== 'string' || !name.trim()) return [];
     return [{ id, name: name.trim().slice(0, 60), running: running === true, self: id === self }];
   });
+  return {
+    masjidName: typeof body.masjidName === 'string' ? body.masjidName.trim().slice(0, 120) : '',
+    style: body.style === 'colorful' || body.style === 'plain' ? body.style : null,
+    clock: clock && { show: clock.show !== false, hour24: clock.hour24 === true, timezone: typeof clock.timezone === 'string' ? clock.timezone.slice(0, 64) : '' },
+    apps,
+  };
 }
 
 /**
- * The masjid's installed apps, for the top bar (`GET /api/fabric/shell`). Never throws. An OpenMasjidOS too old
- * to have it (404) means none; no answer keeps the last list, so one slow reply does not empty the bar.
+ * What the top bar needs from OpenMasjidOS (`GET /api/fabric/shell`). Never throws. A version too old to have
+ * it (404) means nothing; no answer keeps the last one, so one slow reply does not empty the bar.
  */
-export function fetchShell(): Promise<ShellApp[]> {
-  if (!fabricConfigured()) return Promise.resolve([]);
-  if (Date.now() - shellAskedAt < SHELL_TTL_MS) return Promise.resolve(shellApps);
+export function fetchShell(): Promise<Shell> {
+  if (!fabricConfigured()) return Promise.resolve(NO_SHELL);
+  if (Date.now() - shellAskedAt < SHELL_TTL_MS) return Promise.resolve(shell);
   shellAsking ??= (async () => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 4000);
     try {
       const res = await fetch(`${config.omosBaseUrl}/api/fabric/shell`, { headers: { 'X-OpenMasjid-App-Secret': config.omosAppSecret }, signal: ctrl.signal, redirect: 'error' });
-      if (res.status === 404) shellApps = [];
-      else if (res.ok) shellApps = readShellApps(await res.json()) ?? shellApps;
+      if (res.status === 404) shell = NO_SHELL;
+      else if (res.ok) shell = readShell(await res.json()) ?? shell;
     } catch {
       /* offline or slow */
     } finally {
@@ -251,13 +267,13 @@ export function fetchShell(): Promise<ShellApp[]> {
       shellAskedAt = Date.now();
       shellAsking = null;
     }
-    return shellApps;
+    return shell;
   })();
   return shellAsking;
 }
 
 export function _resetShellForTest(): void {
-  shellApps = [];
+  shell = NO_SHELL;
   shellAskedAt = 0;
 }
 

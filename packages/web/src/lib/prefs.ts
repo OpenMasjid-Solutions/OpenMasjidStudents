@@ -12,6 +12,8 @@ import i18n from './i18n';
 export interface Prefs {
   theme: 'dark' | 'light' | 'system';
   accent: string;
+  /** Colorful: each app's own color and raised cards. Plain: neutral. Only the staff pages differ (styles/console.css). */
+  style: 'colorful' | 'plain';
   dashboardName: string;
   language: string;
   showSplash: boolean;
@@ -29,6 +31,7 @@ const KEY = 'omos-prefs';
 const DEFAULTS: Prefs = {
   theme: 'dark',
   accent: 'cyan',
+  style: 'colorful',
   dashboardName: '',
   language: 'en',
   showSplash: true,
@@ -96,6 +99,10 @@ export function applyTheme(theme: Prefs['theme']): void {
   document.documentElement.setAttribute('data-theme', resolved);
 }
 
+export function applyStyle(style: Prefs['style']): void {
+  document.documentElement.setAttribute('data-style', style === 'plain' ? 'plain' : 'colorful');
+}
+
 export function applyLanguage(lang: string): void {
   document.documentElement.setAttribute('lang', lang);
   document.documentElement.setAttribute('dir', RTL_LANGS.has(lang) ? 'rtl' : 'ltr');
@@ -138,6 +145,7 @@ export const prefsStore = {
     persist();
     if (part.accent !== undefined) applyAccent(state.accent);
     if (part.theme !== undefined) applyTheme(state.theme);
+    if (part.style !== undefined) applyStyle(state.style);
     if (part.language !== undefined) applyLanguage(state.language);
     emit();
   },
@@ -166,6 +174,7 @@ export const prefsStore = {
   hydrate() {
     applyAccent(state.accent);
     applyTheme(state.theme);
+    applyStyle(state.style);
     applyLanguage(state.language);
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
       if (state.theme === 'system') applyTheme('system');

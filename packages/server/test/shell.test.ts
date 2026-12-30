@@ -10,6 +10,7 @@ const APPS = [
   { id: 'students', name: 'Students', running: true },
   { id: 'kiosk', name: 'Kiosk', running: false },
 ];
+const CLOCK = { show: true, hour24: true, timezone: '' };
 let app: Awaited<ReturnType<typeof freshApp>>;
 let platform: typeof import('../src/fabric/platform');
 let reply: () => Response | Promise<Response>;
@@ -28,7 +29,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   platform._resetShellForTest();
-  reply = json({ v: 1, masjidName: 'Masjid An-Noor', timezone: 'America/Toronto', apps: APPS });
+  reply = json({ v: 1, masjidName: 'Masjid An-Noor', timezone: 'America/Toronto', style: 'plain', clock: CLOCK, apps: APPS });
   fetched = vi.fn(async () => reply());
   vi.stubGlobal('fetch', fetched);
 });
@@ -39,7 +40,7 @@ afterEach(() => {
 
 describe('settings.shell', () => {
   it('lists the installed apps, marks this one, and asks with our own secret', async () => {
-    expect(await shell()).toEqual({ schoolName: 'Our Madrasa', apps: APPS.map((a) => ({ ...a, self: a.id === 'students' })) });
+    expect(await shell()).toEqual({ name: 'Masjid An-Noor', style: 'plain', clock: CLOCK, apps: APPS.map((a) => ({ ...a, self: a.id === 'students' })) });
     expect(fetched.mock.calls[0]).toMatchObject(['http://platform.test/api/fabric/shell', { headers: { 'X-OpenMasjid-App-Secret': 'test-secret' }, redirect: 'error' }]);
   });
 
@@ -73,9 +74,24 @@ describe('settings.shell', () => {
     expect((await shell()).apps).toEqual([{ id: 'fine', name: 'Fine', running: false, self: false }]);
   });
 
-  it('gives finance the name and no apps, and never asks for them', async () => {
-    for (const origin of ['lan', 'tunnel'] as const) expect(await shell('finance', origin)).toEqual({ schoolName: 'Our Madrasa', apps: [] });
-    expect(fetched).not.toHaveBeenCalled();
+  it('gives finance the same bar and no apps', async () => {
+    for (const origin of ['lan', 'tunnel'] as const) expect(await shell('finance', origin)).toEqual({ name: 'Masjid An-Noor', style: 'plain', clock: CLOCK, apps: [] });
+  });
+
+  it('shows no name when OpenMasjidOS has none: the school’s own is never put in its place', async () => {
+    for (const masjidName of ['', '  ', 7, undefined]) {
+      reply = json({ v: 1, masjidName, apps: [] });
+      expect((await shell()).name).toBe('');
+      later();
+    }
+  });
+
+  it('has no style or clock from a version that sends none, and checks what it is sent', async () => {
+    reply = json({ v: 1, apps: [] });
+    expect(await shell()).toMatchObject({ style: null, clock: null });
+    later();
+    reply = json({ v: 1, style: 'neon', clock: { show: false, hour24: 'yes', timezone: 5 }, apps: [] });
+    expect(await shell()).toMatchObject({ style: null, clock: { show: false, hour24: false, timezone: '' } });
   });
 
   it('follows the origin policy: no parents, and no admin password session from outside', async () => {
@@ -86,11 +102,11 @@ describe('settings.shell', () => {
 });
 
 describe('without OpenMasjidOS', () => {
-  it('answers with the name and no apps', async () => {
+  it('answers with the school’s name and no apps', async () => {
     app.dbmod.rawSqlite.close();
     vi.resetModules();
     app = await freshApp();
-    expect(await shell()).toEqual({ schoolName: 'Our Madrasa', apps: [] });
+    expect(await shell()).toEqual({ name: 'Our Madrasa', style: null, clock: null, apps: [] });
     expect(fetched).not.toHaveBeenCalled();
   });
 });

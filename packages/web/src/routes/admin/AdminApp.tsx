@@ -2,7 +2,7 @@
 // Copyright (C) 2026 OpenMasjid-Solutions
 /** The admin app in the OpenMasjidOS shell (§15): top bar, rail, and windows for records.
  *  Admin-only (§12.4). */
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WindowsProvider } from '../../components/Windows';
 import { SchoolProvider } from '../../components/SchoolTabs';
@@ -37,7 +37,7 @@ function Classes({ place }: { place: Place }) {
 
 export function AdminApp({ lan }: { lan: boolean }) {
   const utils = trpc.useUtils();
-  const [place, setPlace] = useArrival('admin', lan);
+  const { place, setPlace, find, visit } = useArrival('admin', lan);
   const { section, view } = place;
   const setSection = (s: Section) => setPlace({ section: s });
   const onSignedOut = () => void utils.auth.session.invalidate();
@@ -46,8 +46,9 @@ export function AdminApp({ lan }: { lan: boolean }) {
     <WindowsProvider>
       {/* Outside the shell so the chosen school survives moving between tabs — see SchoolTabs.tsx. */}
       <SchoolProvider>
-      <AppShell items={ADMIN_ITEMS} active={section} onNavigate={(s) => setSection(s as Section)} onSignedOut={onSignedOut}>
+      <AppShell role="admin" items={ADMIN_ITEMS} active={section} onNavigate={(s) => setSection(s as Section)} onFind={find} onSignedOut={onSignedOut}>
         <OpenRecord place={place} />
+        <Fragment key={visit}>
         {section === 'dashboard' ? (
           <Dashboard place={place} onNavigate={setSection} />
         ) : section === 'students' ? (
@@ -61,6 +62,7 @@ export function AdminApp({ lan }: { lan: boolean }) {
         ) : (
           <Settings start={view} />
         )}
+        </Fragment>
       </AppShell>
       </SchoolProvider>
     </WindowsProvider>

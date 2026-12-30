@@ -121,11 +121,12 @@ export const settingsRouter = router({
    *  finance and parents have no account there and must not be shown a door to it. */
   dashboardUrl: adminProcedure.query(({ ctx }) => ({ url: dashboardUrl(ctx.req.headers, ctx.origin) })),
 
-  /** What the staff top bar shows. Finance gets the school's name only: the other apps are not theirs to open. */
-  shell: adminOrFinanceProcedure.query(async ({ ctx }) => ({
-    schoolName: getSchoolName(),
-    apps: ctx.session?.role === 'admin' ? await fetchShell() : [],
-  })),
+  /** What the staff top bar shows. `name` is the masjid's, the same in every app; the school's own only without
+   *  OpenMasjidOS. Finance gets no apps: they are not theirs to open. */
+  shell: adminOrFinanceProcedure.query(async ({ ctx }) => {
+    const { masjidName, style, clock, apps } = await fetchShell();
+    return { name: fabricConfigured() ? masjidName : getSchoolName(), style, clock, apps: ctx.session?.role === 'admin' ? apps : [] };
+  }),
 
   /**
    * Upload (or clear, with `null`) the school logo — it goes on printed statements and every

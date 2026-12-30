@@ -42,9 +42,9 @@ OpenMasjid's front door. The app's own mark is `src/components/StudentsMark.tsx`
 
 ## Adapted from upstream (structure mirrored, logic simplified)
 
-- **`src/components/AppShell.tsx`**, **`TopBar.tsx`**, **`Rail.tsx`**, **`AppIcon.tsx`** and **`src/styles/console.css`** —
+- **`src/components/AppShell.tsx`**, **`TopBar.tsx`**, **`Rail.tsx`**, **`Search.tsx`**, **`AppIcon.tsx`** and **`src/styles/console.css`** —
   the staff shell (0.54.0), from OpenMasjidOS `packages/ui/src/console/shell/` and `styles/{tokens,console}.css`.
-  The colors and sizes are the same; the parts are simpler, because there is no react-router and no Radix here,
+  The colors and sizes are the same, plus this app's amber for the Colorful style; the parts are simpler, because there is no react-router and no Radix here,
   and pages are a small state-driven set. Every rule is scoped to `.staff-console`.
   **`src/styles/console-pages.css`** is ours alone: it draws the older classes below flat for staff.
 - **`src/components/ProfileMenu.tsx`** — the parent portal's account menu, modeled on the older OpenMasjidOS one.

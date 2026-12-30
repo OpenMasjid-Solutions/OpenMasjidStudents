@@ -9,10 +9,10 @@
 
 /* ── The old names for the new colors ──────────────────── */
 :is(.staff-console, .staff-console ~ .toast-wrap) {
-  --color-surface: var(--bg);
-  --color-surface-raised: var(--bg);
-  --color-surface-overlay: var(--surface-1);
-  --color-surface-hover: var(--surface-1);
+  --color-surface: var(--card);
+  --color-surface-raised: var(--card);
+  --color-surface-overlay: var(--well);
+  --color-surface-hover: var(--well);
   --color-surface-shimmer: var(--surface-2);
   --color-primary: var(--accent);
   --color-primary-hover: color-mix(in srgb, var(--accent) 85%, var(--text-1));
@@ -23,7 +23,7 @@
   --color-on-primary: var(--on-accent);
   --color-accent: var(--warn);
   --color-gold: var(--warn);
-  --color-gold-subtle: color-mix(in srgb, var(--warn) 12%, var(--bg));
+  --color-gold-subtle: color-mix(in srgb, var(--warn) 12%, var(--card));
   --color-ink: var(--text-1);
   --color-ink-muted: var(--text-3);
   --color-ink-faint: var(--text-4);
@@ -41,18 +41,18 @@
   --scene-base: var(--bg);
   --font-sans: var(--font);
   --font-display: var(--font);
-  --radius-card: var(--r-sm);
+  --radius-card: var(--r-card);
   --radius-button: var(--r-sm);
-  --glass-bg: var(--bg);
-  --glass-bg-raised: var(--bg);
-  --glass-bg-inset: var(--surface-1);
+  --glass-bg: var(--card);
+  --glass-bg-raised: var(--card);
+  --glass-bg-inset: var(--well);
   --glass-tint: transparent;
   --glass-highlight: transparent;
   --glass-glow: transparent;
   --glass-border: var(--line);
   --glint: transparent;
   --glint-strong: transparent;
-  --glass-shadow: 0 0 0 1px var(--line);
+  --glass-shadow: 0 0 0 1px var(--line), var(--card-shadow);
   --glass-shadow-raised: 0 0 0 1px var(--line-strong), var(--shadow-pop);
   --glow-primary: none;
   --lift-y: 0px;
@@ -72,7 +72,7 @@
 :is(.staff-console, .staff-console ~ .toast-wrap) .glass-raised::after { content: none; }
 .staff-console .glass-inset { box-shadow: 0 0 0 1px var(--line); }
 .staff-console .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
-.staff-console ul.picker-list { background-color: var(--bg); }
+.staff-console ul.picker-list { background-color: var(--card); }
 
 /* ── Pages ─────────────────────────────────────────────── */
 .staff-console .c-main > .page { max-inline-size: 1280px; margin-inline: 0; }
@@ -86,6 +86,19 @@
 .staff-console .stat-value { font-size: var(--fs-page); font-weight: 600; }
 .staff-console .stat-card:hover { background: var(--row-hover); }
 
+/* Colorful: a tinted band behind each page's name, and a line of color along the top of each number. */
+[data-style='colorful'] .staff-console :is(.page-head, .admin-header) {
+  padding: var(--pad) calc(var(--gap) * 2);
+  border: 1px solid var(--accent-border);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--accent-soft), var(--card) 65%);
+}
+[data-style='colorful'][dir='rtl'] .staff-console :is(.page-head, .admin-header) { background: linear-gradient(225deg, var(--accent-soft), var(--card) 65%); }
+/* Sunk into a panel is one thing; lying on the page, it is a panel itself. */
+[data-style='colorful'] .staff-console .page > .glass-inset { background-color: var(--card); box-shadow: var(--glass-shadow); }
+[data-style='colorful'] .staff-console .stat-card { box-shadow: inset 0 2px var(--accent), var(--glass-shadow); }
+
 /* ── Buttons and boxes ─────────────────────────────────── */
 .staff-console .btn { min-block-size: var(--control-h); padding-block: .25rem; font-size: var(--fs-body); font-weight: 500; }
 .staff-console .btn--sm { min-block-size: 26px; padding-inline: .7rem; font-size: var(--fs-small); }
@@ -93,7 +106,7 @@
 .staff-console .btn--ghost { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .staff-console .btn--primary::after { content: none; }
 .staff-console .btn--danger { background: var(--bad-solid); }
-.staff-console :is(.input, .textarea, .select) { min-block-size: var(--control-h); padding: .3rem .7rem; box-shadow: inset 0 0 0 1px var(--control-line); background-color: var(--bg); }
+.staff-console :is(.input, .textarea, .select) { min-block-size: var(--control-h); padding: .3rem .7rem; box-shadow: inset 0 0 0 1px var(--control-line); background-color: var(--card); }
 .staff-console :is(.input, .textarea, .select):focus-visible { outline-offset: -1px; }
 .staff-console :is(.label, .setting-row__title) { font-weight: 500; }
 .staff-console .label { color: var(--text-2); }
@@ -178,6 +191,7 @@
     --text-2: #000 !important;
     --text-3: #333 !important;
     --text-4: #666 !important;
+    --card-shadow: 0 0 #0000 !important;
     background: #fff !important;
     color: #000 !important;
   }

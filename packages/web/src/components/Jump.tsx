@@ -19,13 +19,19 @@ import { FamilyDetail } from '../routes/admin/FamilyDetail';
 /** Where this visit starts. Read once, after signing in, then taken off the address so a refresh does not
  *  open the same window again or jump back from another tab. */
 export function useArrival(role: 'admin' | 'finance', lan: boolean) {
-  const state = useState<Place>(() => arrivalFor(role, entryPath(window.location.pathname, lan), window.location.search));
+  const [place, setPlace] = useState<Place>(() => arrivalFor(role, entryPath(window.location.pathname, lan), window.location.search));
   useEffect(() => {
     const { pathname, search } = window.location;
     const atRoot = pathname === '/' || pathname === withBase('/');
     if (!atRoot || search) window.history.replaceState(null, '', atRoot ? pathname : withBase('/'));
   }, []);
-  return state;
+  /** Goes to a page as a link to it would. `visit` is for its key: a page reads its place once, when it opens. */
+  const [visit, setVisit] = useState(0);
+  const find = (go: string) => {
+    setPlace(arrivalFor(role, '', `?go=${go}`));
+    setVisit((v) => v + 1);
+  };
+  return { place, setPlace, find, visit };
 }
 
 /** Runs `show` once when the link asked for this form. `ready` holds it until what the form needs is loaded. */
