@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Rocket, School, Users, UsersRound } from 'lucide-react';
 import { fadeRise, staggerContainer, staggerItem } from '../../lib/motion';
 import { trpc } from '../../lib/trpc';
-import { type Section } from '../../components/Dock';
+import { type Section } from '../../components/Rail';
 import { useWindows } from '../../components/Windows';
 import { useOpenForm } from '../../components/Jump';
 import type { Place } from '../../lib/adminPath';

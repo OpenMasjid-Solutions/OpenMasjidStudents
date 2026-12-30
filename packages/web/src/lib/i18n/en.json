@@ -596,6 +596,12 @@
     "myWeek": "My week",
     "myClasses": "My classes",
     "primary": "Primary navigation",
+    "home": "Home",
+    "apps": "Your masjid’s apps",
+    "appOff": "{{name}} (stopped)",
+    "openWindows": "Open windows",
+    "more": "More",
+    "skip": "Skip to the page",
     "billing": "Billing",
     "admissions": "Admissions",
     "reports": "Reports"
@@ -710,7 +716,7 @@
     "lightMode": "Light mode",
     "darkMode": "Dark mode",
     "whatsNew": "What’s new",
-    "dashboard": "OpenMasjidOS dashboard",
+    "osSettings": "OpenMasjidOS settings",
     "signOut": "Sign out"
   },
   "whatsNew": {

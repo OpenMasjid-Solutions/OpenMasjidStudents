@@ -207,6 +207,60 @@ export function dashboardUrl(headers: Record<string, string | string[] | undefin
   }
 }
 
+/** One installed app, as the top bar draws it. `self` is this app. */
+export interface ShellApp {
+  id: string;
+  name: string;
+  running: boolean;
+  self: boolean;
+}
+const SHELL_TTL_MS = 15_000;
+let shellApps: ShellApp[] = [];
+let shellAskedAt = 0;
+let shellAsking: Promise<ShellApp[]> | null = null;
+
+function readShellApps(raw: unknown): ShellApp[] | null {
+  const body = raw as { v?: unknown; apps?: unknown } | null;
+  if (body?.v !== 1 || !Array.isArray(body.apps)) return null;
+  const self = config.omosAppId || 'students';
+  return (body.apps as unknown[]).slice(0, 50).flatMap((a) => {
+    const { id, name, running } = (a ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id) || typeof name !== 'string' || !name.trim()) return [];
+    return [{ id, name: name.trim().slice(0, 60), running: running === true, self: id === self }];
+  });
+}
+
+/**
+ * The masjid's installed apps, for the top bar (`GET /api/fabric/shell`). Never throws. An OpenMasjidOS too old
+ * to have it (404) means none; no answer keeps the last list, so one slow reply does not empty the bar.
+ */
+export function fetchShell(): Promise<ShellApp[]> {
+  if (!fabricConfigured()) return Promise.resolve([]);
+  if (Date.now() - shellAskedAt < SHELL_TTL_MS) return Promise.resolve(shellApps);
+  shellAsking ??= (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const res = await fetch(`${config.omosBaseUrl}/api/fabric/shell`, { headers: { 'X-OpenMasjid-App-Secret': config.omosAppSecret }, signal: ctrl.signal, redirect: 'error' });
+      if (res.status === 404) shellApps = [];
+      else if (res.ok) shellApps = readShellApps(await res.json()) ?? shellApps;
+    } catch {
+      /* offline or slow */
+    } finally {
+      clearTimeout(timer);
+      shellAskedAt = Date.now();
+      shellAsking = null;
+    }
+    return shellApps;
+  })();
+  return shellAsking;
+}
+
+export function _resetShellForTest(): void {
+  shellApps = [];
+  shellAskedAt = 0;
+}
+
 /**
  * Can OpenMasjidOS really send mail? Being connected to it says nothing: a masjid may never have set up a
  * provider, and "Email is set up" was a claim we had not checked.

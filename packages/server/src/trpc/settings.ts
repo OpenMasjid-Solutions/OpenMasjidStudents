@@ -21,7 +21,7 @@ import { ALERT_EVENTS, defaultEvents, listRecipients, sendAlertTest, type AlertE
 import { audit } from '../audit';
 import { mailAvailable, sendTestEmail } from '../mail/notify';
 import { portalBase } from '../auth/invites';
-import { cachedPublicUrl, dashboardUrl, mailStatus, refreshMailStatus, refreshMasjidProfile } from '../fabric/platform';
+import { cachedPublicUrl, dashboardUrl, fetchShell, mailStatus, refreshMailStatus, refreshMasjidProfile } from '../fabric/platform';
 import { tuitionReady } from '../fabric/provider';
 import { CURRENCIES, MASJID_FIELDS, followedFields, getMasjidProfile, masjidValue, setFollows, type MasjidField } from '../settings/masjidProfile';
 import { connectedApps } from '../settings/connectedApps';
@@ -120,6 +120,12 @@ export const settingsRouter = router({
   /** The OpenMasjidOS dashboard, for the account menu and the "set this up in OpenMasjidOS" hints. ADMIN ONLY:
    *  finance and parents have no account there and must not be shown a door to it. */
   dashboardUrl: adminProcedure.query(({ ctx }) => ({ url: dashboardUrl(ctx.req.headers, ctx.origin) })),
+
+  /** What the staff top bar shows. Finance gets the school's name only: the other apps are not theirs to open. */
+  shell: adminOrFinanceProcedure.query(async ({ ctx }) => ({
+    schoolName: getSchoolName(),
+    apps: ctx.session?.role === 'admin' ? await fetchShell() : [],
+  })),
 
   /**
    * Upload (or clear, with `null`) the school logo — it goes on printed statements and every

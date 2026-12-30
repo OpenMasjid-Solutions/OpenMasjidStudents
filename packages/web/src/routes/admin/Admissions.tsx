@@ -108,7 +108,7 @@ export function Admissions({ place }: { place?: Place }) {
 
       {/* Two halves of one desk: families asking for the first time, and families being asked to
           confirm another year. Different work, same fortnight, so they are one screen with a switch
-          rather than two dock items competing for the same corner of an office's attention. */}
+          rather than two rail items competing for the same corner of an office's attention. */}
       <SubTabs
         label={t('admissions.title')}
         active={view}

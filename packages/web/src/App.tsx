@@ -100,7 +100,7 @@ export function App() {
     );
   }
 
-  // Admin + finance run as full-screen desktop apps (their own topbar + dock + windows);
+  // Admin + finance run as full-screen desktop apps (their own top bar, rail and windows);
   // parents get the phone-first portal.
   //
   // `InstallPrompt` rides along with all three (0.48.0): a finance manager recording cash on their phone at
@@ -109,8 +109,8 @@ export function App() {
   // phone, or dismissed, and it renders nothing — so mounting it three times costs nothing. Signed-in only:
   // offering to install before somebody has an account to sign into is premature.
   if (!session.isLoading && !session.isError && s?.authenticated) {
-    if (s.user?.role === 'admin') return <><AdminApp lan={s.origin === 'lan'} /><InstallPrompt /></>;
-    if (s.user?.role === 'finance') return <><FinanceApp lan={s.origin === 'lan'} /><InstallPrompt /></>;
+    if (s.user?.role === 'admin') return <div className="staff-console"><AdminApp lan={s.origin === 'lan'} /><InstallPrompt /></div>;
+    if (s.user?.role === 'finance') return <div className="staff-console"><FinanceApp lan={s.origin === 'lan'} /><InstallPrompt /></div>;
     if (s.user?.role === 'parent') return <><FamilyApp /><InstallPrompt /></>;
   }
 

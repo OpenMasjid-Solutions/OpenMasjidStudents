@@ -25,7 +25,7 @@ export function OsText({ children, to = '/' }: { children: string; to?: OsPage |
   return (
     <>
       {children.slice(0, at)}
-      <a className="link" href={url} target="_blank" rel="noreferrer">OpenMasjidOS</a>
+      <a className="link" href={url}>OpenMasjidOS</a>
       {children.slice(at + 'OpenMasjidOS'.length)}
     </>
   );

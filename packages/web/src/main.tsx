@@ -12,6 +12,8 @@ import './styles/app.css';
 import './styles/shell.css';
 import './styles/admin.css';
 import './styles/family.css';
+import './styles/console.css';
+import './styles/console-pages.css';
 import './lib/i18n';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { prefsStore } from './lib/prefs';

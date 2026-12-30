@@ -1,0 +1,291 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright (C) 2026 OpenMasjid-Solutions */
+/*
+ * The staff shell, as OpenMasjidOS draws its own: its colors and sizes, the top bar, the rail and the menus.
+ * Copied from packages/ui/src/styles/{tokens,console}.css and console/shell/shell.css there: copy again from
+ * there when they change. What every page inside looks like is console-pages.css.
+ *
+ * EVERYTHING HERE IS SCOPED TO THE STAFF PANEL (`.staff-console`, App.tsx), because the parent portal and the
+ * sign-in pages share this bundle and keep their own look. The failed-action message is drawn beside the panel,
+ * not in it, so it is named too. console.test.ts fails if a rule could reach anything else.
+ */
+
+/* ── Colors and sizes ──────────────────────────────────── */
+:is(.staff-console, .staff-console ~ .toast-wrap) {
+  /* Surfaces, darkest to lightest */
+  --bg: #131416;
+  --surface-1: #1d2023;
+  --surface-2: #2a2d32;
+  --surface-3: #3a3f45;
+  --row-hover: #1b1e21;
+  /* A quiet line between things, a stronger one round what floats, and the edge of something you can use. */
+  --line: #3b4046;
+  --line-strong: #565d65;
+  --control-line: #818a94;
+  --text-1: #f9fafa;
+  --text-2: #dee0e3;
+  --text-3: #b7bcc2;
+  --text-4: #949ca6;
+  --text-disabled: #5d646d;
+  --ok: #39cc64;
+  --warn: #f0a020;
+  --bad: #f4757a;
+  --off: #737c87;
+  --bad-solid: #b8383e;
+  --on-solid: #ffffff;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / .55);
+  --accent-soft-mix: 16%;
+
+  --accent: #22d3ee;
+  --on-accent: #00131c;
+  --app-display: #5aa5f7;
+  --app-donations: #2fc08d;
+  --app-students: #e5ab2e;
+  --app-kiosk: #b794f6;
+  --app-companion: #f5824f;
+
+  /* Mixed from the colors above, whichever theme and accent set them */
+  --row-selected: color-mix(in srgb, var(--accent) 11%, var(--bg));
+  --accent-soft: color-mix(in srgb, var(--accent) var(--accent-soft-mix), var(--bg));
+
+  --font: 'Inter Variable', Inter, 'Noto Naskh Arabic Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-micro: 10px;
+  --fs-mini: 11px;
+  --fs-small: 12px;
+  --fs-body: 13px;
+  --fs-title: 14px;
+  --fs-app: 16px;
+  --fs-page: 20px;
+
+  --topbar-h: 50px;
+  --rail-w: 50px;
+  --rail-pitch: 44px;
+  --settings-nav-w: 220px;
+  --row-h: 33px;
+  --control-h: 32px;
+  --gap: 8px;
+  --pad: 12px;
+  --r-xs: 3px;
+  --r-sm: 4px;
+  --r-md: 8px;
+  --t-fast: 120ms;
+}
+[data-accent='teal'] :is(.staff-console, .staff-console ~ .toast-wrap) { --accent: #2dd4bf; --on-accent: #00201b; }
+[data-accent='sky'] :is(.staff-console, .staff-console ~ .toast-wrap) { --accent: #38bdf8; --on-accent: #001524; }
+[data-accent='violet'] :is(.staff-console, .staff-console ~ .toast-wrap) { --accent: #a78bfa; --on-accent: #140a2e; }
+[data-accent='gold'] :is(.staff-console, .staff-console ~ .toast-wrap) { --accent: #fbbf24; --on-accent: #241800; }
+
+[data-theme='light'] :is(.staff-console, .staff-console ~ .toast-wrap) {
+  --bg: #ffffff;
+  --surface-1: #f3f4f6;
+  --surface-2: #e5e8eb;
+  --surface-3: #ffffff;
+  --row-hover: #f4f6f8;
+  --line: #ced3d9;
+  --line-strong: #a9b0b9;
+  --control-line: #7a828c;
+  --text-1: #14171a;
+  --text-2: #2b3036;
+  --text-3: #50565e;
+  --text-4: #5f666f;
+  --text-disabled: #a2a8b0;
+  --ok: #167a3a;
+  --warn: #9a5b00;
+  --bad: #c1272d;
+  --off: #8a929c;
+  --shadow-pop: 0 12px 32px rgb(20 23 26 / .18);
+  --accent-soft-mix: 9%;
+  /* The bright accents cannot be read on white. */
+  --accent: #0b6580;
+  --on-accent: #ffffff;
+  --app-display: #1f66c0;
+  --app-donations: #0d7a52;
+  --app-students: #856404;
+  --app-kiosk: #6b3fc4;
+  --app-companion: #bd3f12;
+}
+[data-theme='light'][data-accent='teal'] :is(.staff-console, .staff-console ~ .toast-wrap) { --accent: #0c6860; }
+[data-theme='light'][data-accent='sky'] :is(.staff-console, .staff-console ~ .toast-wrap) { --accent: #0369a1; }
+[data-theme='light'][data-accent='violet'] :is(.staff-console, .staff-console ~ .toast-wrap) { --accent: #6d28d9; }
+[data-theme='light'][data-accent='gold'] :is(.staff-console, .staff-console ~ .toast-wrap) { --accent: #855505; }
+
+@media (pointer: coarse) {
+  :is(.staff-console, .staff-console ~ .toast-wrap) { --row-h: 44px; --control-h: 40px; }
+}
+
+.staff-console {
+  background: var(--bg);
+  color: var(--text-2);
+  font: 400 var(--fs-body)/1.4 var(--font);
+  font-feature-settings: 'zero', 'tnum', 'cv11';
+}
+.staff-console :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── The frame ─────────────────────────────────────────── */
+/* The shell is exactly the window, so the page behind it must not be taller and scroll too. */
+:is(html, body, #root):has(.c-shell) { min-block-size: 0; }
+/* What shows when a phone pulls the page past its edge: --bg, which only exists inside. */
+body:has(.c-shell) { background: #131416; }
+[data-theme='light'] body:has(.c-shell) { background: #ffffff; }
+
+/* Not a stacking context: an open menu has to come out above the windows, which are outside it. */
+.c-shell {
+  display: grid;
+  grid-template: 'top top' var(--topbar-h) 'rail main' minmax(0, 1fr) / var(--rail-w) minmax(0, 1fr);
+  block-size: 100vh;
+  block-size: 100dvh;
+  /* Clear of a camera cut-out and the home bar, which stay put when the page is mirrored. */
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  overflow: clip;
+}
+.c-main {
+  grid-area: main;
+  position: relative;
+  isolation: isolate;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.c-main:focus { outline: none; }
+.c-main > * { padding: calc(var(--gap) * 2); }
+
+.c-skip {
+  position: absolute;
+  inset-block-start: var(--gap);
+  inset-inline-start: var(--gap);
+  z-index: 40;
+  padding: var(--gap) var(--pad);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+}
+.c-skip:not(:focus-visible) { opacity: 0; pointer-events: none; }
+
+/* ── Top bar ───────────────────────────────────────────── */
+/* The name is in the middle of the bar while both sides leave room for that, then moves over and shortens. */
+.c-topbar {
+  grid-area: top;
+  position: relative;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  border-block-end: 1px solid var(--line);
+  background: var(--surface-2);
+}
+/* Windows start at 110. */
+.c-topbar:has(.c-menu) { z-index: 300; }
+.c-topbar__start { display: flex; align-items: stretch; min-inline-size: 0; }
+/* The bar is the height of its links, so a ring outside them would be cut off. */
+.c-topbar a:focus-visible { outline-offset: -2px; }
+.c-brand { flex: none; display: flex; align-items: center; gap: var(--gap); padding-inline: calc(var(--gap) * 2); color: var(--text-1); font-size: var(--fs-title); }
+.c-brand > span { flex: none; color: var(--accent); }
+.c-brand b { font-weight: 600; white-space: nowrap; }
+/* More apps than fit are a swipe away. The number is the rest of the bar: brand, Home and tray. */
+.c-apptabs { display: flex; max-inline-size: calc(100vw - 500px); margin-block-end: -1px; overflow-x: auto; scrollbar-width: none; }
+.c-apptab {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--gap) * 1.25);
+  min-inline-size: 44px;
+  padding-inline: var(--pad);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.c-apptab:hover { background: color-mix(in srgb, var(--bg) 40%, transparent); }
+/* It covers the bar's own line: this tab is part of the page. */
+.c-apptab--on, .c-apptab--on:hover { background: var(--bg); }
+.c-apptab--home { font-size: var(--fs-app); }
+.c-dot { flex: none; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--off); }
+.c-dot--ok { background: var(--ok); }
+.c-apptab > .c-dot { position: absolute; inset-block-end: 9px; inset-inline-end: 9px; }
+.c-masjid { display: grid; align-items: center; min-inline-size: 0; padding-inline: calc(var(--gap) * 2); color: var(--text-1); font-size: var(--fs-title); font-weight: 600; }
+.c-masjid bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.c-tray { display: flex; align-items: center; justify-content: flex-end; gap: var(--pad); padding-inline: calc(var(--gap) * 2); }
+.c-tray .topclock { display: grid; justify-items: end; line-height: 1.25em; }
+.c-tray .topclock span { unicode-bidi: plaintext; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.c-tray .topclock-time { color: var(--text-1); font-size: var(--fs-body); font-weight: 600; }
+.c-tray .topclock-date { color: var(--text-3); font-size: var(--fs-mini); }
+.c-menubox { position: relative; }
+.c-roundbtn { display: grid; place-items: center; position: relative; isolation: isolate; inline-size: 28px; block-size: 28px; border-radius: var(--r-sm); color: var(--text-2); }
+.c-roundbtn:hover { color: var(--text-1); }
+/* The circle stays 28 where the button grows to 44 for a finger. */
+.c-roundbtn::before { content: ''; position: absolute; inset: 0; z-index: -1; inline-size: 28px; block-size: 28px; margin: auto; border-radius: 50%; background: var(--bg); }
+
+/* ── Menus ─────────────────────────────────────────────── */
+/* Below its button, but no further along than the edge of the bar. */
+.c-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  min-inline-size: 200px;
+  max-inline-size: min(320px, 80vw);
+  max-block-size: 70vh;
+  overflow-y: auto;
+  padding: calc(var(--gap) * .75);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+}
+.c-menu:focus { outline: none; }
+.c-menu__item { display: flex; align-items: center; gap: calc(var(--gap) * 1.25); inline-size: 100%; min-block-size: 32px; padding-inline: calc(var(--gap) * 1.25); border-radius: var(--r-sm); color: var(--text-2); text-align: start; }
+.c-menu__item:hover { background: var(--surface-2); }
+.c-menu__item:focus-visible { outline-offset: -2px; }
+.c-menu__item[aria-current='page'] { color: var(--accent); }
+.c-menu__item > svg { flex: none; stroke-width: 1.5; }
+.c-menu__item > bdi { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-menu hr { margin-block: calc(var(--gap) * .75); border: 0; border-block-start: 1px solid var(--line); }
+.c-menu__foot { padding: calc(var(--gap) / 2) calc(var(--gap) * 1.25); color: var(--text-4); font-size: var(--fs-small); }
+
+/* ── Rail ──────────────────────────────────────────────── */
+.c-rail { grid-area: rail; position: relative; z-index: 25; display: flex; flex-direction: column; padding-block-start: calc(var(--gap) * 1.25); border-inline-end: 1px solid var(--line); background: var(--bg); }
+/* They close up in a short window rather than scroll: a scroll box would cut the labels off. */
+.c-rail__item { position: relative; flex: 0 1 var(--rail-pitch); display: grid; place-items: center; min-block-size: 0; color: var(--text-2); }
+.c-rail__item:hover { color: var(--text-1); }
+.c-rail__item[aria-current='page'] { color: var(--accent); }
+.c-rail__item:focus-visible { outline-offset: -2px; }
+.c-rail hr { flex: none; align-self: center; inline-size: 24px; margin-block: calc(var(--gap) * .75); border: 0; border-block-start: 1px solid var(--line-strong); }
+.c-rail__label {
+  position: absolute;
+  inset-inline-start: calc(100% - var(--gap) / 2);
+  padding: calc(var(--gap) * .75) calc(var(--gap) * 1.25);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-1);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.c-rail__item:focus-visible .c-rail__label { opacity: 1; }
+@media (hover: hover) { .c-rail__item:hover .c-rail__label { opacity: 1; } }
+
+/* ── Phones and fingers ────────────────────────────────── */
+@media (min-width: 900px) { .c-phone-only { display: none; } }
+@media (max-width: 899.98px), (pointer: coarse) {
+  .c-tray { gap: 0; padding-inline: var(--gap); }
+  .c-roundbtn { inline-size: 44px; block-size: 44px; }
+  .c-tray .topclock { margin-inline-end: var(--gap); }
+}
+@media (pointer: coarse) { .c-menu__item { min-block-size: 44px; } }
+@media (max-width: 899.98px) {
+  .c-shell { grid-template: 'top' var(--topbar-h) 'main' minmax(0, 1fr) 'rail' 56px / minmax(0, 1fr); }
+  .c-topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .c-apptab--home, .c-apptabs, .c-masjid, .c-tray .topclock { display: none; }
+  .c-brand { min-inline-size: 0; }
+  .c-brand b { overflow: hidden; text-overflow: ellipsis; }
+  /* The page that is open is behind this button. */
+  .c-phone-only.is-here > .c-roundbtn { color: var(--accent); }
+  .c-rail { flex-direction: row; padding: 0; border-inline-end: 0; border-block-start: 1px solid var(--line); }
+  .c-rail hr, .c-rail__item--more { display: none; }
+  /* A finger has no hover to ask an icon its name with, so here the names stay. */
+  .c-rail__item { flex: 1; align-content: center; gap: calc(var(--gap) / 2); min-inline-size: 0; }
+  .c-rail__label { position: static; max-inline-size: 100%; padding: 0; overflow: hidden; background: none; box-shadow: none; color: inherit; font-size: var(--fs-micro); text-overflow: ellipsis; opacity: 1; }
+}

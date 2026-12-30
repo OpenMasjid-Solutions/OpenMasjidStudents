@@ -1,28 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 OpenMasjid-Solutions
-/**
- * The authenticated desktop shell — brand + clock + profile up top, the active section
- * as the page, floating windows, and the bottom dock. Mirrors OpenMasjidOS AppShell so
- * a masjid admin can't tell they left the platform (§15). Windows + dock require a
- * WindowsProvider ancestor.
- */
-import { lazy, Suspense, type ReactNode } from 'react';
+/** Everything around a staff page: top bar, rail and windows, laid out as OpenMasjidOS lays out its own (§15).
+ *  Only `.c-main` scrolls. Needs a WindowsProvider above it, and `.staff-console` (App.tsx) for its colors. */
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sparkles } from 'lucide-react';
-import { Clock } from './Clock';
-import { ProfileMenu } from './ProfileMenu';
+import { Rail, type RailItem } from './Rail';
+import { TopBar } from './TopBar';
 import { WindowManager } from './WindowManager';
-import { StudentsMark } from './StudentsMark';
-import { Dock, type DockItem } from './Dock';
-import { useWindows } from './Windows';
-
-/**
- * Loaded on demand, and that is not a micro-optimization: WhatsNew inlines the whole CHANGELOG.md
- * (~80 KB of text across 43 releases). In the main bundle that would be downloaded by every login on
- * every device — including a parent on a phone, who has no release notes button at all — to be read
- * roughly once per update. As its own chunk it costs nothing until someone opens the menu item.
- */
-const WhatsNew = lazy(() => import('./WhatsNew').then((m) => ({ default: m.WhatsNew })));
 
 export function AppShell({
   items,
@@ -31,45 +15,33 @@ export function AppShell({
   onSignedOut,
   children,
 }: {
-  items: DockItem[];
+  items: RailItem[];
   active: string;
   onNavigate: (id: string) => void;
   onSignedOut: () => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { open } = useWindows();
-  // The release notes are a window like any other record, so they behave like the rest of the desk:
-  // movable, dedupable, and they don't take the screen away from what you were doing.
-  const openWhatsNew = () =>
-    open({
-      title: t('whatsNew.title'),
-      wide: true,
-      dedupeKey: 'whats-new',
-      icon: <Sparkles size={15} />,
-      node: (
-        <Suspense fallback={<p className="empty">{t('common.loading')}</p>}>
-          <WhatsNew />
-        </Suspense>
-      ),
-    });
+  const main = useRef<HTMLElement>(null);
+  const last = useRef(active);
+  // The scroller stays mounted, so a new page would open as far down as the last one was left. Not on arrival:
+  // a link may have just scrolled to its own panel.
+  useEffect(() => {
+    if (last.current === active) return;
+    last.current = active;
+    main.current?.scrollTo(0, 0);
+  }, [active]);
 
   return (
-    <div className="app-shell">
-      <div className="topbar">
-        <span className="admin-brand">
-          {/* The app's own mark, not the platform's — this is the Students dashboard (0.48.0). */}
-          <span className="mark"><StudentsMark size={24} /></span>
-          {t('app.name')}
-        </span>
-        <div style={{ marginInlineStart: 'auto', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <Clock />
-          <ProfileMenu onSignedOut={onSignedOut} onWhatsNew={openWhatsNew} />
-        </div>
+    <>
+      <div className="c-shell">
+        <button type="button" className="c-skip" onClick={() => main.current?.focus()}>{t('nav.skip')}</button>
+        <TopBar items={items} active={active} onNavigate={onNavigate} onSignedOut={onSignedOut} />
+        <Rail items={items} active={active} onNavigate={onNavigate} />
+        <main ref={main} className="c-main" tabIndex={-1}>{children}</main>
       </div>
-      <main className="app-main">{children}</main>
+      {/* Outside the shell's grid: a window goes above all of it. */}
       <WindowManager />
-      <Dock items={items} active={active} onNavigate={onNavigate} />
-    </div>
+    </>
   );
 }

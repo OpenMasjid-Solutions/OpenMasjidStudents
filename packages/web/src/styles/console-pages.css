@@ -1,0 +1,188 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright (C) 2026 OpenMasjid-Solutions */
+/*
+ * What the pages inside the staff shell look like: the older glass classes, drawn flat with console.css's colors.
+ *
+ * The pages still say `.glass`, `.btn` and `.data-table`, and the parent portal says the same words and keeps the
+ * glass. So app.css, glass.css and admin.css are left as they are, and every rule here starts at the staff panel.
+ */
+
+/* ── The old names for the new colors ──────────────────── */
+:is(.staff-console, .staff-console ~ .toast-wrap) {
+  --color-surface: var(--bg);
+  --color-surface-raised: var(--bg);
+  --color-surface-overlay: var(--surface-1);
+  --color-surface-hover: var(--surface-1);
+  --color-surface-shimmer: var(--surface-2);
+  --color-primary: var(--accent);
+  --color-primary-hover: color-mix(in srgb, var(--accent) 85%, var(--text-1));
+  --color-primary-muted: var(--accent-soft);
+  --color-primary-subtle: var(--accent-soft);
+  --color-btn: var(--accent);
+  --color-btn-hover: color-mix(in srgb, var(--accent) 88%, var(--text-1));
+  --color-on-primary: var(--on-accent);
+  --color-accent: var(--warn);
+  --color-gold: var(--warn);
+  --color-gold-subtle: color-mix(in srgb, var(--warn) 12%, var(--bg));
+  --color-ink: var(--text-1);
+  --color-ink-muted: var(--text-3);
+  --color-ink-faint: var(--text-4);
+  --color-border: var(--line);
+  --color-success: var(--ok);
+  --color-warning: var(--warn);
+  --color-danger: var(--bad);
+  --color-success-ink: var(--ok);
+  --color-warning-ink: var(--warn);
+  --color-danger-ink: var(--bad);
+  --color-on-danger: var(--on-solid);
+  --text-on-scene: var(--text-1);
+  --text-on-scene-muted: var(--text-3);
+  --text-on-scene-faint: var(--text-4);
+  --scene-base: var(--bg);
+  --font-sans: var(--font);
+  --font-display: var(--font);
+  --radius-card: var(--r-sm);
+  --radius-button: var(--r-sm);
+  --glass-bg: var(--bg);
+  --glass-bg-raised: var(--bg);
+  --glass-bg-inset: var(--surface-1);
+  --glass-tint: transparent;
+  --glass-highlight: transparent;
+  --glass-glow: transparent;
+  --glass-border: var(--line);
+  --glint: transparent;
+  --glint-strong: transparent;
+  --glass-shadow: 0 0 0 1px var(--line);
+  --glass-shadow-raised: 0 0 0 1px var(--line-strong), var(--shadow-pop);
+  --glow-primary: none;
+  --lift-y: 0px;
+}
+
+/* A mouse sits closer to its screen than a thumb does. Every size in the older sheets is in rem. */
+@media screen and (min-width: 900px) and (pointer: fine) {
+  html:has(.staff-console) { font-size: 87.5%; }
+}
+
+/* ── Panels ────────────────────────────────────────────── */
+:is(.staff-console, .staff-console ~ .toast-wrap) :is(.glass, .glass-raised, .glass-inset) {
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:is(.staff-console, .staff-console ~ .toast-wrap) .glass-raised::after { content: none; }
+.staff-console .glass-inset { box-shadow: 0 0 0 1px var(--line); }
+.staff-console .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.staff-console ul.picker-list { background-color: var(--bg); }
+
+/* ── Pages ─────────────────────────────────────────────── */
+.staff-console .c-main > .page { max-inline-size: 1280px; margin-inline: 0; }
+.staff-console .c-main > .page--wide { max-inline-size: none; }
+/* The pages set their own size inline, each a little different. */
+.staff-console .page-title { font-size: var(--fs-page) !important; font-weight: 600; letter-spacing: 0; }
+.staff-console :is(.page-head, .admin-header) { margin-block-end: calc(var(--gap) * 2); }
+.staff-console :is(.section, .panel) { margin-block-end: calc(var(--gap) * 2); }
+.staff-console :is(.section-title, .panel-title, .section-head h2) { font-size: var(--fs-title); font-weight: 600; letter-spacing: 0; }
+.staff-console .page > .inline-form { margin-block-end: calc(var(--gap) * 2); }
+.staff-console .stat-value { font-size: var(--fs-page); font-weight: 600; }
+.staff-console .stat-card:hover { background: var(--row-hover); }
+
+/* ── Buttons and boxes ─────────────────────────────────── */
+.staff-console .btn { min-block-size: var(--control-h); padding-block: .25rem; font-size: var(--fs-body); font-weight: 500; }
+.staff-console .btn--sm { min-block-size: 26px; padding-inline: .7rem; font-size: var(--fs-small); }
+.staff-console .btn:active { transform: none; }
+.staff-console .btn--ghost { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.staff-console .btn--primary::after { content: none; }
+.staff-console .btn--danger { background: var(--bad-solid); }
+.staff-console :is(.input, .textarea, .select) { min-block-size: var(--control-h); padding: .3rem .7rem; box-shadow: inset 0 0 0 1px var(--control-line); background-color: var(--bg); }
+.staff-console :is(.input, .textarea, .select):focus-visible { outline-offset: -1px; }
+.staff-console :is(.label, .setting-row__title) { font-weight: 500; }
+.staff-console .label { color: var(--text-2); }
+@media (pointer: coarse) {
+  .staff-console .btn--sm { min-block-size: 40px; }
+  /* An iPhone zooms the whole page into a box with smaller type than this, and stays there. */
+  .staff-console :is(.input, .textarea, .select) { font-size: 16px; }
+}
+
+.staff-console .toggle { inline-size: 36px; block-size: 18px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--control-line); }
+.staff-console .toggle.is-on { background: var(--accent); box-shadow: none; }
+.staff-console .toggle::after { inset-block-start: 3px; inset-inline-start: 3px; inline-size: 12px; block-size: 12px; background: var(--control-line); box-shadow: none; }
+.staff-console .toggle.is-on::after { background: var(--on-accent); transform: translateX(18px); }
+[dir='rtl'] .staff-console .toggle.is-on::after { transform: translateX(-18px); }
+/* The switch keeps its size and the press around it grows. */
+@media (pointer: coarse) { .staff-console .toggle::before { content: ''; position: absolute; inset: -13px -4px; } }
+
+/* ── Lists, tags and tabs ──────────────────────────────── */
+.staff-console .data-table { font-size: var(--fs-body); }
+.staff-console .data-table :is(th, td) { padding-block: .35rem; }
+.staff-console .data-table th { border-block-end-color: var(--line-strong); color: var(--text-1); font-size: var(--fs-small); text-transform: none; letter-spacing: 0; }
+.staff-console .data-table td { color: var(--text-2); }
+.staff-console .data-table .line-row td { color: var(--text-3); }
+@media (hover: hover) { .staff-console .data-table tbody tr:hover > td { background-color: var(--row-hover); } }
+
+.staff-console :is(.chip, .tag, .pill) { border-radius: var(--r-xs); font-size: var(--fs-mini); font-weight: 500; text-transform: none; letter-spacing: 0; }
+/* Fading a small count left it too pale to read. */
+.staff-console .chip.is-muted { opacity: 1; color: var(--text-4); }
+.staff-console .data-table td.actions .btn { vertical-align: middle; }
+
+/* shell.css colors these in Light through four classes and an attribute, so each needs as many here. */
+.staff-console.staff-console.staff-console :is(.settings-nav__item, .filter-bar .btn, .fam-tab).is-active { background: var(--accent-soft); color: var(--accent); }
+.staff-console .fam-tabs { gap: 0; padding: 2px; border-radius: var(--r-sm); }
+.staff-console .fam-tab { min-block-size: 28px; min-height: 0; border-radius: var(--r-xs); font-size: var(--fs-body); font-weight: 500; }
+@media (pointer: coarse) { .staff-console .fam-tab { min-block-size: 40px; } }
+
+.staff-console .settings-nav__item { border-radius: var(--r-sm); font-size: var(--fs-body); }
+@media (min-width: 56.01rem) {
+  .staff-console .settings-layout { grid-template-columns: var(--settings-nav-w) minmax(0, 1fr); }
+  .staff-console .settings-nav { gap: 2px; min-block-size: 60vh; padding-inline-end: calc(var(--gap) * 1.5); border-inline-end: 1px solid var(--line); }
+  .staff-console .settings-nav__item { min-block-size: 36px; }
+}
+
+/* ── Windows ───────────────────────────────────────────── */
+.staff-console .win { color: var(--text-2); }
+.staff-console .win-title { font-size: var(--fs-title); letter-spacing: 0; }
+.staff-console .win-body { color: var(--text-2); }
+@media (min-width: 700.01px) {
+  .staff-console .win { border-radius: var(--r-md); }
+  .staff-console .win-head { min-block-size: 40px; padding-block: 0; background: var(--surface-2); }
+  /* Title first, then the buttons with Close at the very end. */
+  .staff-console .win-title { order: 1; }
+  .staff-console .traffic { order: 2; flex-direction: row-reverse; gap: 2px; margin-inline-start: auto; }
+  .staff-console .tl { inline-size: 28px; block-size: 28px; border-radius: var(--r-sm); background: none; box-shadow: none; color: var(--text-2); }
+  .staff-console .tl:hover { background: var(--surface-3); color: var(--text-1); filter: none; transform: none; }
+  .staff-console .tl svg { inline-size: 14px; block-size: 14px; stroke-width: 1.75; color: inherit; opacity: 1; }
+}
+@media (min-width: 700.01px) and (pointer: coarse) {
+  .staff-console .tl { inline-size: 40px; block-size: 40px; }
+}
+@media (max-width: 700px) {
+  /* The older sheet leaves room at the end of a window for a dock. */
+  .staff-console .win-body { padding-block-end: max(1.25rem, env(safe-area-inset-bottom, 0px)); }
+}
+
+.staff-console ~ .toast-wrap { inset-block-end: calc(56px + 1rem + env(safe-area-inset-bottom, 0px)); font-family: var(--font); color: var(--text-1); }
+@media (min-width: 900px) { .staff-console ~ .toast-wrap { inset-block-end: 1.5rem; } }
+
+/* ── Paper ─────────────────────────────────────────────── */
+/* The year view prints itself. admin.css blackens the ink on the page's root, but the panel sets its own below
+   that, so it is said again here. And a shell that is exactly one screen tall would print one screen of the year. */
+@media print {
+  .staff-console {
+    --bg: #fff !important;
+    --surface-1: #fff !important;
+    --surface-2: #fff !important;
+    --surface-3: #fff !important;
+    --row-hover: #fff !important;
+    --line: #999 !important;
+    --line-strong: #666 !important;
+    --text-1: #000 !important;
+    --text-2: #000 !important;
+    --text-3: #333 !important;
+    --text-4: #666 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  body:has(.c-shell) { background: #fff !important; }
+  .c-shell, .c-main { display: block !important; block-size: auto !important; padding: 0 !important; overflow: visible !important; }
+  .c-topbar, .c-rail, .c-skip, .staff-console ~ .toast-wrap { display: none !important; }
+  .staff-console .data-table :is(th, td) { padding-block: .12rem; }
+}

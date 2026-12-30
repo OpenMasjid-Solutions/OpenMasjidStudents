@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 OpenMasjid-Solutions
-/** The finance app on the family shell (§15): a bottom dock (Billing, Year) + mac-style windows.
+/** The finance app, in the same shell as the admin one (§15) with its own three pages and no other apps.
  *  Finance works on the LAN and over the Cloudflare tunnel (§5); every read/write is
  *  admin+finance-scoped server-side.
  *
@@ -10,7 +10,7 @@
 import { WindowsProvider } from '../../components/Windows';
 import { SchoolProvider } from '../../components/SchoolTabs';
 import { AppShell } from '../../components/AppShell';
-import { FINANCE_ITEMS, type FinanceSection } from '../../components/Dock';
+import { FINANCE_ITEMS, type FinanceSection } from '../../components/Rail';
 import { trpc } from '../../lib/trpc';
 import { OpenRecord, useArrival } from '../../components/Jump';
 import { Billing } from '../admin/Billing';

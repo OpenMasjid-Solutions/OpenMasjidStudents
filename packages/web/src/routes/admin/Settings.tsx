@@ -59,7 +59,8 @@ export function Settings({ start = 'details' }: { start?: string }) {
     setTab((all) => ({ ...all, [section.id]: paneId }));
     setOpened((o) => (o.includes(paneId) ? o : [...o, paneId]));
     // From far down a long section, the next one would otherwise open somewhere in its middle.
-    if ((pane.current?.getBoundingClientRect().top ?? 0) < 0) window.scrollTo({ top: 0 });
+    const main = pane.current?.closest('.c-main');
+    if (main && pane.current!.getBoundingClientRect().top < main.getBoundingClientRect().top) main.scrollTo({ top: 0 });
   }
 
   return (
@@ -867,9 +868,9 @@ function ConnectedApps() {
               <div className="setting-row__title">{t(`settings.app_${app}`)}</div>
               <div className="setting-row__hint">
                 {s ? t('settings.appLastSeen', { when: ago(s.lastSeenAt) }) : t('settings.appNotSeenHint')}
-                {s?.payUrl && <> {t('settings.appPayUrl')} <a className="link" href={s.payUrl} target="_blank" rel="noreferrer">{s.payUrl.replace(/^https:\/\//, '')}</a></>}
+                {s?.payUrl && <> {t('settings.appPayUrl')} <a className="link" href={s.payUrl}>{s.payUrl.replace(/^https:\/\//, '')}</a></>}
                 {/* For the office only. `payUrl` above is the page parents pay on, and it is printed on bills. */}
-                {s && app === 'donations' && dashboard && <> <a className="link" href={openAppUrl(dashboard, 'donations', '/admin?go=appeals')} target="_blank" rel="noreferrer">{t('settings.appOpenAppeal')}</a></>}
+                {s && app === 'donations' && dashboard && <> <a className="link" href={openAppUrl(dashboard, 'donations', '/admin?go=appeals')}>{t('settings.appOpenAppeal')}</a></>}
               </div>
             </div>
             <span className={`pill ${tone}`} style={{ flexShrink: 0 }}>{label}</span>

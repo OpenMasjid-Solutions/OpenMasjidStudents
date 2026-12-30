@@ -3,18 +3,6 @@
 /* App-specific admin layout (NOT ported). Uses the ported design tokens + logical
    properties so it works LTR and RTL (CLAUDE.md §15/§16). */
 
-.admin-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-family: var(--font-display);
-  font-weight: 700;
-  color: var(--text-on-scene);
-}
-.admin-brand .mark {
-  color: var(--color-primary);
-  display: inline-flex;
-}
 .admin-header {
   display: flex;
   align-items: center;
@@ -284,13 +272,7 @@
  * wide: twelve months, plus up to ten optional columns, scrolling sideways while several hundred pixels
  * of screen sat empty either side of it. The cap belongs to the content, not to the shell, so it is
  * lifted per page rather than raised for everything.
- *
- * `.app-main`'s own 1140px cap has to go with it, and that rule lives in the PORTED app.css — which must
- * stay structurally identical to upstream for re-syncing (§15). So it is overridden from here, in this
- * app's own stylesheet, using `:has()` — the same approach the student-picker stacking fix uses. The
- * shell keeps its padding, so a full-width table still does not touch the window edge.
  */
-.app-main:has(.page--wide) { max-width: none; }
 .page--wide { max-width: none; }
 
 /* Window body content — the .win-body already pads; sections stack with a gap. */
@@ -508,9 +490,6 @@
    Two problems to fix on a small screen: headers/forms that assume a wide row, and
    mouse-sized hit targets. Everything else already scrolls. */
 @media (max-width: 700px) {
-  /* The bottom is written out because `padding: 0.6rem` alone put the last card under the dock (0.48.0). */
-  .app-main { padding: 0.6rem 0.6rem var(--dock-clearance) !important; }
-
   /* Headers and inline forms stop being single rows and stack instead. */
   .admin-header,
   .section-head,
@@ -584,8 +563,6 @@
   html,
   body,
   #root,
-  .app-shell,
-  .app-main,
   .page {
     background: #fff !important;
     background-image: none !important;
@@ -648,10 +625,7 @@
      (billing/statementRoutes.ts) — so the only correct thing for a window to do on paper is vanish.
      The Year view is the one screen that prints ITSELF, and it prints the page, not a window. */
   .no-print,
-  .topbar,
-  .dock,
   .win-pos { display: none !important; }
-  .app-main { padding: 0 !important; }
   .year-grid tr { break-inside: avoid; }
   .glass, .glass-inset {
     background: #fff !important;
@@ -746,24 +720,6 @@
   .year-cell.is-carried .year-cell-flat { color: #000 !important; }
 }
 
-/* ── On-scene vs in-glass text (light-theme legibility) ──────────────────────
-   Text straight on the page uses its own inks, checked against the page color; glass
-   panels re-assert the theme's adaptive ink so their content stays readable in light
-   mode. This keeps dark theme visually identical (its ink is already near-white). */
-.app-shell {
-  color: var(--text-on-scene);
-}
-.app-shell .glass,
-.app-shell .glass-raised,
-.app-shell .glass-inset,
-.app-shell .glass-dock,
-.app-shell .win {
-  color: var(--color-ink);
-}
-/* Page titles + empty states sit directly on the scene. */
-.app-main .page-title { color: var(--text-on-scene); }
-.app-main > .page > .empty,
-.app-main .print-area > .empty { color: var(--text-on-scene-faint); }
 
 /* (The weekly timetable, attendance panel, gradebook grid, merit points and exam score-entry
    styles lived here until 0.48.0 — 242 lines for screens the v0.35.0 pivot removed.) */

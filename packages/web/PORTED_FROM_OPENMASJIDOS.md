@@ -42,12 +42,12 @@ OpenMasjid's front door. The app's own mark is `src/components/StudentsMark.tsx`
 
 ## Adapted from upstream (structure mirrored, logic simplified)
 
-- **`src/components/AppShell.tsx`**, **`Dock.tsx`**, **`ProfileMenu.tsx`** — modeled on the
-  OpenMasjidOS equivalents (same `.dock`/`.topbar`/`.menu` classes, same window+dock shell),
-  but simplified for an app rather than the platform: nav is a small state-driven section set
-  (no react-router, no installed-app pinning/drag), ProfileMenu has no platform `system.info`
-  (version from `health`). They intentionally diverge, so they carry a normal SPDX header (not
-  the verbatim origin comment).
+- **`src/components/AppShell.tsx`**, **`TopBar.tsx`**, **`Rail.tsx`**, **`AppIcon.tsx`** and **`src/styles/console.css`** —
+  the staff shell (0.54.0), from OpenMasjidOS `packages/ui/src/console/shell/` and `styles/{tokens,console}.css`.
+  The colors and sizes are the same; the parts are simpler, because there is no react-router and no Radix here,
+  and pages are a small state-driven set. Every rule is scoped to `.staff-console`.
+  **`src/styles/console-pages.css`** is ours alone: it draws the older classes below flat for staff.
+- **`src/components/ProfileMenu.tsx`** — the parent portal's account menu, modeled on the older OpenMasjidOS one.
 - **`src/components/Clock.tsx`** — listed as verbatim until 0.51.0, and it is not: it carries no
   origin comment, follows the sibling apps' `.topclock` rather than the dashboard's `.clock-widget`
   (§15: copy the apps, not the platform), and adds the 12/24-hour and time-zone preferences.
@@ -72,9 +72,8 @@ OpenMasjidOS Cloudflare-tunnel path, plus inheriting the dashboard's appearance:
 
 - **Light `--color-primary` is `#0369A1`** (upstream's is paler), so links and button labels reach AA contrast.
   Marked `DEVIATION` in `tokens.css`, beside the three `--color-*-ink` tokens, which are ours too.
-- **`.dock` is centered by margins in `shell.css`**, not by upstream's `inset-inline-start: 50%` plus
-  `translateX(-50%)`. That pushes the dock off the screen in right-to-left and folds it on a phone.
-  Upstream still has the fault.
+- **`app.css` still has the `.dock`, `.topbar` and `.app-shell` rules** of the older shell. Nothing uses them
+  since 0.54.0; they stay so the file can be compared with upstream.
 
 - **`public/fonts/Amiri-Regular.ttf`** (+ `LICENSE-Amiri-OFL.txt`) — the OFL **Amiri**
   Naskh face, copied from `OpenMasjidDisplay/server/assets/fonts` (commit `72d0410`).

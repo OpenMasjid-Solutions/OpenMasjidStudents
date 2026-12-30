@@ -7,7 +7,7 @@
  * A LINK ONLY EVER SHOWS SOMETHING. Nothing here may save, send, charge or fill in a form: anybody can write
  * an address, so every name is on a list below and an id is only something to look up.
  */
-import type { Section } from '../components/Dock';
+import type { Section } from '../components/Rail';
 
 export type ClassesView = 'year' | 'structure';
 /** Only our own record ids travel in a link. Never a Student ID, a name or an amount. */

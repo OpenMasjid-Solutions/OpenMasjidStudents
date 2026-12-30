@@ -65,6 +65,7 @@ const RTL_LANGS = new Set(['ar', 'ur']);
 export function applyAccent(id: string): void {
   const el = document.documentElement;
   const a = ACCENTS[id];
+  el.setAttribute('data-accent', a ? id : 'cyan'); // what styles/console.css reads
   if (!a || id === 'cyan') {
     // Back to whatever the stylesheet says for this theme — fill AND ink together, or the next line
     // leaves one of the pair overridden and the other not.

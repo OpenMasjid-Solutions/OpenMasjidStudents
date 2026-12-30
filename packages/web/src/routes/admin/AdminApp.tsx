@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 OpenMasjid-Solutions
-/** The admin app on the family shell: top bar (brand + clock + profile), a bottom dock
- *  for nav, and mac-style windows for records (§15 — continuity with OpenMasjidOS/Kiosk).
- *  Admin-only (LAN, §12.4). */
+/** The admin app in the OpenMasjidOS shell (§15): top bar, rail, and windows for records.
+ *  Admin-only (§12.4). */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WindowsProvider } from '../../components/Windows';
 import { SchoolProvider } from '../../components/SchoolTabs';
 import { AppShell } from '../../components/AppShell';
-import { ADMIN_ITEMS, type Section } from '../../components/Dock';
+import { ADMIN_ITEMS, type Section } from '../../components/Rail';
 import { SubTabs } from '../../components/SubTabs';
 import { trpc } from '../../lib/trpc';
 import type { ClassesView, Place } from '../../lib/adminPath';

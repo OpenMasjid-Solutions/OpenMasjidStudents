@@ -65,6 +65,10 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 
 ### Also in this release
 
+- **The office and finance pages have the same new look as OpenMasjidOS.** Pages are down the side, or along the
+  bottom on a phone, where Settings is in the ⋯ menu. If you opened the app from OpenMasjidOS, the top bar also
+  takes you home and to your other apps. **Those links open in the same tab, so save what you are typing first.**
+  Nothing works differently, and the parent portal looks as it did.
 - The background is now one plain color, dark or light. The patterns and moving colors are gone.
 - Links can open one exact screen, a family's record for example. A link only shows the screen. It never saves,
   sends or charges anything, and people without access see their normal first page.

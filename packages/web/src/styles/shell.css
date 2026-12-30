@@ -13,42 +13,9 @@
   z-index: 20;
 }
 
-/* ── The phone's own status bar, and the staff shell (0.48.0) ─────────────────
-   `index.html` asks for `viewport-fit=cover` and, once installed, an iOS status bar that is TRANSLUCENT —
-   both deliberate, because they are what let the app's dark background run edge to edge instead of leaving
-   a pale band above it. The consequence is that the page starts at the very top of the screen, UNDERNEATH
-   the clock and the battery.
-
-   The parent portal already allowed for that (`.family-topbar` pads by `env(safe-area-inset-top)`); the
-   staff shell did not, so on an iPhone the brand and the app's own clock were printed over the system
-   clock. Fixed here rather than in `app.css` because that file is a verbatim port from OpenMasjidOS and
-   must stay re-syncable (§15) — and the OS dashboard is a desktop surface that never meets a notch.
-
-   `max()` rather than a plain `env()`: on every screen without an inset (a desktop, Android's browser
-   chrome) the inset is 0 and the original spacing has to survive. */
-.topbar {
-  padding-top: max(1rem, env(safe-area-inset-top, 0px));
-  padding-inline: max(1.25rem, env(safe-area-inset-left, 0px)) max(1.25rem, env(safe-area-inset-right, 0px));
-}
-
-/* Not stuck to the top, as upstream's no longer is: it has no background, so whatever scrolled under it
-   printed through the name and the clock. */
-.topbar {
-  position: relative;
-}
-/* The app's name and the clock each stay on one line, down to a 360px phone. */
-.admin-brand,
+/* One line, down to a 360px phone. */
 .topclock {
   white-space: nowrap;
-}
-@media (max-width: 24rem) {
-  .topbar {
-    gap: 0.5rem;
-    padding-inline: 0.75rem;
-  }
-  .admin-brand {
-    font-size: 0.9rem;
-  }
 }
 
 /* The quietest ink is still text people have to read: upstream's is 2.2:1 on a light panel and 3:1 on a
@@ -59,97 +26,6 @@
 }
 [data-theme='light'] {
   --color-ink-faint: #566579;
-}
-
-/* ── The dock ─────────────────────────────────────────────────────────────────
- * An icon and a word on every button: a tablet or phone has no hover to explain an icon. Matches the
- * labeled dock in OpenMasjidOS, written here because `app.css` is still the older port. Every page leaves
- * `--dock-clearance` at its end, and the browser keeps the same room when it jumps to a field.
- */
-:root {
-  --dock-clearance: calc(8rem + env(safe-area-inset-bottom, 0px));
-}
-html:has(.dock) {
-  scroll-padding-block: 1rem var(--dock-clearance);
-}
-.app-main {
-  padding-block-end: var(--dock-clearance);
-}
-.dock.glass-dock {
-  position: fixed;
-  inset-block-end: calc(1rem + env(safe-area-inset-bottom, 0px));
-  /* Centered by margins: upstream's "start at 50%, shift back by half" always shifts left, so in
-     right-to-left it pushed the dock off the screen. */
-  inset-inline: 0;
-  margin-inline: auto;
-  transform: none;
-  width: max-content;
-  max-width: calc(100% - 1rem);
-  gap: 0.3rem;
-  padding: 0.4rem;
-  /* Solid, so the page scrolling behind it never shows through the words. */
-  background-color: var(--color-surface-overlay);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.dock-item {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  flex-shrink: 0;
-  width: auto;
-  height: 2.75rem;
-  padding-inline: 0.8rem;
-  font-size: 0.88rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.dock-item svg {
-  flex-shrink: 0;
-}
-/* No lift: a button this tall would push through the dock's edge, and a tap leaves it stuck up. */
-.dock-item:hover {
-  transform: none;
-}
-.dock-label {
-  max-width: 8rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-[dir='rtl'] .dock-dot {
-  left: 50%;
-  right: auto;
-}
-/* The tabs fit one row. Minimized windows wrap onto a second, which --dock-clearance leaves room for. */
-@media (max-width: 56rem) {
-  .dock-item {
-    padding-inline: 0.6rem;
-  }
-}
-/* Phones: the word goes under the icon, and six share the width of a 360px screen. */
-@media (max-width: 40rem) {
-  .dock.glass-dock {
-    gap: 0;
-    padding: 0.3rem;
-    width: calc(100% - 1rem);
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .dock-item {
-    flex: 1 0 auto;
-    flex-direction: column;
-    gap: 0.2rem;
-    height: 3.25rem;
-    min-width: 2.75rem;
-    padding-inline: 0.2rem;
-    font-size: 0.7rem;
-  }
-  .dock-item--window .dock-label {
-    max-width: 4rem;
-  }
 }
 
 /* The switch between the views inside one page. The look is the parent portal's `.fam-tabs`. */
@@ -175,7 +51,7 @@ html:has(.dock) {
 
 /* "You are here" labels in Light. The accent as text on its own pale tint measured 4.4:1 at best, and under
    2:1 for the bright accents an admin can choose. Mixed into the ink it keeps the hue and can be read. */
-[data-theme='light'] :is(.dock-item, .settings-nav__item, .filter-bar .btn, .fam-tab).is-active {
+[data-theme='light'] :is(.settings-nav__item, .filter-bar .btn, .fam-tab).is-active {
   color: color-mix(in srgb, var(--color-primary) 20%, var(--color-ink));
 }
 
@@ -213,19 +89,6 @@ html:has(.dock) {
 }
 @media (max-width: 22rem) {
   .topclock-date { display: none; }
-}
-
-/* Subtle cyan-ring profile button on glass (app style), not the OS bright fill. */
-.topbar .profile-btn {
-  width: 2.5rem;
-  height: 2.5rem;
-  color: var(--color-primary);
-  background: var(--glass-bg-inset);
-  box-shadow: inset 0 0 0 1.5px var(--color-primary);
-}
-.topbar .profile-btn:hover {
-  background: var(--color-surface-hover);
-  transform: scale(1.04);
 }
 
 /* A slim status line under the login card. */

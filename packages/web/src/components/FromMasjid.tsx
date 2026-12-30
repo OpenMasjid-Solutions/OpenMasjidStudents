@@ -19,7 +19,7 @@ export function MasjidChoice({ field, choice, busy = false, error, dashboard, on
       {follows ? (
         <>
           <span className="chip">{t('settings.masjidFrom')}</span>
-          {dashboard && <a className="link" href={new URL('/settings/profile', dashboard).href} target="_blank" rel="noreferrer">{t('settings.masjidEdit')}</a>}
+          {dashboard && <a className="link" href={new URL('/settings/profile', dashboard).href}>{t('settings.masjidEdit')}</a>}
         </>
       ) : (
         <>

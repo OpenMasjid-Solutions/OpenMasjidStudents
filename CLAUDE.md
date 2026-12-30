@@ -480,8 +480,8 @@ filtered against an allow-list on read — the `YEAR_VIEW_COLUMNS` pattern, whos
 reason ("so a stale/hand-edited row can never widen what is exposed"). That is a fixed catalog with
 switches, **not** user-defined custom fields, which stay out. Settings has the
 same section list OpenMasjidOS has (`.settings-layout`, 0.54.0) — this app has no react-router at all, so
-it is the same shape and not the same code. **Six sections, and six tabs in the dock, are the most either
-may have**: a section with several parts gets a switch at the top of it (`SubTabs`), and so does Classes,
+it is the same shape and not the same code. **Six sections, and six pages in the rail, are the most either
+may have** (on a phone, five along the bottom and Settings in the ⋯ menu): a section with several parts gets a switch at the top of it (`SubTabs`), and so does Classes,
 which holds the year view and Structure; `lib/adminPath.ts` keeps the old tab names working as addresses.
 Staff lives in Settings → Team & access. A visited section stays mounted, so leaving it does not lose a
 half-typed change. **Rarely used and technical options go under Advanced, and a warning about money,
@@ -985,7 +985,7 @@ of "card-ish channels" cannot disagree with it.
 | Email | **the platform's provider** (`POST /api/fabric/email`) | No `nodemailer` — removed in the 2026-08-04 audit; nothing here holds mail credentials. |
 | Frontend | **React 18 + Vite 6** | Relative asset base, so one build works at the root and under a path prefix. |
 | Styling | **Tailwind CSS v4** + CSS custom properties | Tokens only; ported files stay structurally identical to upstream (§15). |
-| Components | **The org's ported "liquid glass" CSS system** + hand-rolled inline-SVG primitives | **NOT shadcn/ui, and not Radix** — this line said so until 0.50.0 and was never true. OpenMasjidOS/Display/Kiosk share `styles/{tokens,glass,app}.css` and none of them pull in shadcn/Radix/tailwind-merge, so matching them (§15 parity, the harder constraint) means not adding it here either. Nothing in `packages/web` imports Radix. Decision recorded in `docs/DATA_MODEL.md`. |
+| Components | **The org's ported "liquid glass" CSS system** + hand-rolled inline-SVG primitives | **NOT shadcn/ui, and not Radix** — this line said so until 0.50.0 and was never true. OpenMasjidOS/Display/Kiosk share `styles/{tokens,glass,app}.css` and none of them pull in shadcn/Radix/tailwind-merge, so matching them (§15 parity, the harder constraint) means not adding it here either. Nothing in `packages/web` imports Radix. The staff pages draw those same classes flat (§15, `console-pages.css`). Decision recorded in `docs/DATA_MODEL.md`. |
 | Animation | **Motion** | Reduced-motion, always. |
 | Data/state | **TanStack Query** via tRPC React integration | |
 | Icons | **lucide-react** + org masjid glyphs | |
@@ -1066,7 +1066,8 @@ OpenMasjidStudents/
 │       │   ├── lib/  (trpc, i18n, motion, money, dates, phone, csv, xlsx, base, cn, prefs, appearance,
 │       │   │        changelog, cursorFx, paymentMethod, months, age, password, registerSW, adminPath)
 │       │   └── styles/  (tokens.css + app.css + glass.css ported from OpenMasjidOS; shell.css, admin.css,
-│       │                  family.css ours; paintCost.test.ts guards §15's paint-cost block)
+│       │                  family.css ours; console.css + console-pages.css the staff look, §15;
+│       │                  paintCost.test.ts guards §15's paint-cost block)
 │       └── public/  (icons, sw.js, apple-touch-icon.png)   ← beside src/, not inside it
 └── docs/
     ├── FABRIC_BILLING_CONTRACT.md       # §11 extracted verbatim (the cross-repo contract)
@@ -1977,6 +1978,14 @@ Inherit the org design system (OpenMasjidOS `CLAUDE.md §14`, and the org's **ap
 dignified, masjid-themed; **cyan primary by default and FIVE admin-chosen accents** (cyan, teal, sky,
 violet, gold); dark default; Motion springs; WCAG AA; geometric motifs only — **never sacred text as
 decoration**.
+
+> **THE STAFF PANEL AND THE PARENT PORTAL NOW LOOK DIFFERENT, ON PURPOSE** (0.54.0). Admin and finance follow
+> OpenMasjidOS's newer flat console: a 50px top bar, a 50px rail (a bottom bar below 900px) and crisp outlines.
+> `App.tsx` wraps both in `.staff-console`, and `styles/console.css` (the shell and its colors, copied from
+> OpenMasjidOS) and `console-pages.css` (the older classes, drawn flat) start every rule there. The parent portal
+> and the sign-in pages keep the glass, and `console.test.ts` fails if a staff rule could reach them. A color for
+> the staff panel therefore goes in `console.css`, not `tokens.css`. The year view prints from inside this shell,
+> so whatever `.staff-console` colors must be turned to ink again in the print block of `console-pages.css`.
 
 > This line said "emerald primary, gold accents" until 0.52.0-dev.18 and had never been true of this
 > repo: `tokens.css` is the platform's port and has always been cyan `#22D3EE`. Corrected rather than

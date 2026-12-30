@@ -28,5 +28,5 @@ export type SetupStep = (typeof SETUP_STEPS)[number];
 /** Steps whose rows the importer resolves against, so they must precede `students`. */
 export const SETUP_STEPS_BEFORE_IMPORT = ['year', 'classes', 'fees'] as const;
 
-/** What each tab is for, in the dock's own order so the list reads left to right along it. */
+/** What each tab is for, in the rail's own order so the list reads down it. */
 export const SETUP_TOUR = ['dashboard', 'students', 'admissions', 'classes', 'billing', 'settings'] as const;
