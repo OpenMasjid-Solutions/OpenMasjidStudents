@@ -60,6 +60,16 @@ describe('what is only for a phone', () => {
     expect(phone).toContain('.cards-phone');
     expect(pages.replace(phone, '')).not.toContain('.cards-phone');
   });
+
+  it('marks the open page in the bottom bar with its color alone, with no line', () => {
+    const narrow = [...shell.matchAll(/@media \(max-width: 899\.98px\) \{[\s\S]*?\n\}/g)].map((m) => m[0]).join('\n');
+    expect(narrow).toContain("[data-style='colorful'] .c-rail__item[aria-current='page']::after { content: none; }");
+  });
+
+  it('floats nothing over the page', () => {
+    expect(rules(shell + pages).filter((r) => /position:\s*fixed/.test(r.body)).map((r) => r.selector)).toEqual(['.c-minimized']);
+    expect(shell).toMatch(/@media \(max-width: 899\.98px\) \{\s*\.c-minimized \{[^}]*position: static/);
+  });
 });
 
 describe('every color can be read', () => {

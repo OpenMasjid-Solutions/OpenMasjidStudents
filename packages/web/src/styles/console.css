@@ -330,7 +330,7 @@ body:has(.c-shell) { background: #131416; }
 .c-rail__item:hover { color: var(--text-1); }
 .c-rail__item[aria-current='page'] { color: var(--accent); }
 .c-rail__item:focus-visible { outline-offset: -2px; }
-/* A tint behind the icon, and a bar at the edge: the side of the window, or the top of a phone's bar. */
+/* A tint behind the icon, and on a wide screen a bar at the edge of the window. */
 [data-style='colorful'] .c-rail__item[aria-current='page'] { isolation: isolate; }
 [data-style='colorful'] .c-rail__item[aria-current='page']::before { content: ''; position: absolute; inset: 3px 5px; z-index: -1; border-radius: var(--r-sm); background: var(--accent-soft); }
 [data-style='colorful'] .c-rail__item[aria-current='page']::after { content: ''; position: absolute; inset-block: 10px; inset-inline-start: 0; inline-size: 3px; border-radius: 3px; background: var(--accent); }
@@ -379,17 +379,21 @@ body:has(.c-shell) { background: #131416; }
   /* A finger has no hover to ask an icon its name with, so here the names stay. */
   .c-rail__item { flex: 1; align-content: center; gap: calc(var(--gap) / 2); min-inline-size: 0; }
   .c-rail__label { position: static; max-inline-size: 100%; padding: 0; overflow: hidden; background: none; box-shadow: none; color: inherit; font-size: var(--fs-micro); text-overflow: ellipsis; opacity: 1; }
-  [data-style='colorful'] .c-rail__item[aria-current='page']::after { inset: 0 30% auto; inline-size: auto; block-size: 3px; }
+  [data-style='colorful'] .c-rail__item[aria-current='page']::after { content: none; }
 }
 
 /* ── Inside OpenMasjidOS's page ────────────────────────── */
 /* Its top bar is above the frame, so there is none here, nor a "More" menu for what a phone's rail leaves out. */
 .c-shell--framed { grid-template: 'rail main' minmax(0, 1fr) / var(--rail-w) minmax(0, 1fr); }
 @media (max-width: 899.98px) {
-  .c-shell--framed { grid-template: 'main' minmax(0, 1fr) 'rail' 56px / minmax(0, 1fr); }
+  .c-shell--framed { grid-template: 'main' minmax(0, 1fr) 'down' auto 'rail' 56px / minmax(0, 1fr); }
   .c-shell--framed .c-rail__item--more { display: grid; }
 }
 .c-minimized { position: fixed; inset-block-end: calc(var(--gap) * 2); inset-inline-end: calc(var(--gap) * 2); z-index: 40; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--gap); max-inline-size: 70vw; }
-@media (max-width: 899.98px) { .c-minimized { inset-block-end: calc(56px + var(--gap) * 2); } }
 .c-minimized > .btn { max-inline-size: 240px; box-shadow: var(--shadow-pop); }
 .c-minimized bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* No room to float beside the page here, so it has a row of its own. */
+@media (max-width: 899.98px) {
+  .c-minimized { grid-area: down; position: static; flex-wrap: nowrap; justify-content: flex-start; max-inline-size: none; padding: var(--gap); border-block-start: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .c-minimized > .btn { flex: none; box-shadow: none; }
+}

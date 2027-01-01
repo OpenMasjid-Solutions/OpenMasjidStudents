@@ -50,10 +50,10 @@ export function AppShell({ children, framed = false, ...shell }: ShellProps & { 
         {!framed && <TopBar {...shell} />}
         <Rail items={items} active={active} onNavigate={onNavigate} />
         <main ref={main} className="c-main" tabIndex={-1}>{children}</main>
+        {framed && <Minimized />}
       </div>
       {/* Outside the shell's grid: a window goes above all of it. */}
       <WindowManager />
-      {framed && <Minimized />}
     </>
   );
 }
