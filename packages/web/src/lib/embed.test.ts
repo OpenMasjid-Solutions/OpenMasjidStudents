@@ -3,7 +3,11 @@
 /** Inside the OpenMasjidOS dashboard: only the real one is believed or answered, and it hears what it needs to. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { changed, claimed, holdUnsaved, joinFrame, keepClaim, printable, readMessage, report, shareable, startBridge, trustedParent } from './embed';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { changed, claimed, holdUnsaved, isVisible, joinFrame, keepClaim, printable, readMessage, report, shareable, startBridge, trustedParent } from './embed';
+
+// React Query never polls where there is no window, and decides that as it loads.
+vi.hoisted(() => { (globalThis as { window?: unknown }).window = {}; });
 
 const OS = 'https://10.0.0.5';
 const DASHBOARD = 'http://10.0.0.5/';
@@ -102,6 +106,60 @@ describe('what the dashboard says', () => {
     b.says(msg('navigate', { path: '/billing' }));
     expect(h.goTo).toHaveBeenCalledTimes(1);
     saved();
+  });
+});
+
+describe('kept open out of sight', () => {
+  const tab = (visibilityState: string) => vi.stubGlobal('document', { visibilityState });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('only the dashboard may say so, and a hidden browser tab still counts as hidden', () => {
+    const b = browser();
+    tab('visible');
+    start(b);
+    b.says(msg('visibility', { visible: false }), 'https://evil.test');
+    b.says(msg('visibility', { visible: false }), OS, {});
+    b.says(msg('visibility', { visible: 0 }));
+    b.says(msg('visibility'));
+    expect(isVisible()).toBe(true);
+    b.says(msg('visibility', { visible: false }));
+    expect(isVisible()).toBe(false);
+    b.says(msg('visibility', { visible: true }), 'https://evil.test');
+    expect(isVisible()).toBe(false);
+    b.says(msg('visibility', { visible: true }));
+    expect(isVisible()).toBe(true);
+    tab('hidden');
+    expect(isVisible()).toBe(false);
+    tab('visible');
+    b.says(msg('visibility', { visible: false }));
+    stop!();
+    stop = null;
+    expect(isVisible()).toBe(true);
+  });
+
+  it('asks the server nothing until it is shown again, and keeps what was typed', async () => {
+    vi.useFakeTimers();
+    const b = browser();
+    tab('visible');
+    start(b);
+    const ask = vi.fn(async () => 1);
+    const client = new QueryClient();
+    client.mount();
+    const leave = new QueryObserver(client, { queryKey: ['x'], queryFn: ask, refetchInterval: 1000, refetchOnWindowFocus: false }).subscribe(() => {});
+    const saved = holdUnsaved();
+    await vi.advanceTimersByTimeAsync(2100);
+    const before = ask.mock.calls.length;
+    expect(before).toBeGreaterThan(1);
+    b.says(msg('visibility', { visible: false }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ask).toHaveBeenCalledTimes(before);
+    b.says(msg('visibility', { visible: true }));
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(ask.mock.calls.length).toBeGreaterThan(before);
+    expect(sent(b)).toEqual([msg('ready', { path: '/' }), msg('unsaved', { dirty: true })]);
+    saved();
+    leave();
+    client.unmount();
   });
 });
 

@@ -78,7 +78,8 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
 - The background is now one plain color, dark or light. The patterns and moving colors are gone.
 - The office pages can now open inside OpenMasjidOS, under its own top bar. This needs an OpenMasjidOS update, and
   only works on the masjid's network. Everywhere else the app opens as before. If you typed something and have not
-  saved it, OpenMasjidOS can warn you before you leave.
+  saved it, OpenMasjidOS can warn you before you leave. While you are on another page there, this app waits quietly
+  and is as you left it when you come back.
 - Links can open one exact screen, a family's record for example. A link only shows the screen. It never saves,
   sends or charges anything, and people without access see their normal first page.
 - Hints that send you to OpenMasjidOS now open the exact page there. Settings → Payments also has a link to the

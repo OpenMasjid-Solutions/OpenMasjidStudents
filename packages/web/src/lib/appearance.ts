@@ -18,7 +18,7 @@ import { useEffect } from 'react';
 import { prefsStore } from './prefs';
 import type { Prefs } from './prefs';
 import { withBase } from './base';
-import { keepClaim } from './embed';
+import { isVisible, keepClaim } from './embed';
 
 const FOLLOW_KEY = 'omos-follow-appearance';
 
@@ -125,12 +125,12 @@ export async function fetchOmosAppearance(): Promise<void> {
   }
 }
 
-/** Live-sync the OS appearance while embedded: poll every 45s and on window focus. */
+/** Live-sync the OS appearance while embedded: poll every 45s while it can be seen, and on window focus. */
 export function useOmosAppearanceSync(embedded: boolean): void {
   useEffect(() => {
     if (!embedded) return;
     void fetchOmosAppearance();
-    const iv = window.setInterval(() => void fetchOmosAppearance(), 45_000);
+    const iv = window.setInterval(() => void (isVisible() && fetchOmosAppearance()), 45_000);
     const onFocus = () => void fetchOmosAppearance();
     window.addEventListener('focus', onFocus);
     return () => {

@@ -2005,7 +2005,8 @@ decoration**.
 > names that same dashboard. Three rules follow. **A form holding something typed and not saved calls `useUnsaved`**,
 > or the dashboard leaves it without asking. A link for another device or a printed page goes through `shareable`,
 > `printable` or `directOrigin`, because the frame's own port lets only that admin in. And nothing may open another
-> site in the frame itself. Finance, parents and the direct address never see any of this.
+> site in the frame itself. **OpenMasjidOS keeps the frame open while another page is showing**, so anything that
+> repeats by itself asks `isVisible` first (`refetchInterval` already stops). Finance, parents and the direct address never see any of this.
 
 > **Light mode is the one exception** (0.54.0): its primary is `#0369A1` with white ink, one step darker than
 > the platform's port, because the platform's blue is too pale for link and label text on a light panel.

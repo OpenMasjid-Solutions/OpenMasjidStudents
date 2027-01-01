@@ -8,6 +8,7 @@
  * as it comes. Nothing a message says is loaded as an address: `navigate` only picks one of our own pages.
  */
 import { useEffect, useRef } from 'react';
+import { focusManager } from '@tanstack/react-query';
 import type { Look } from './appearance';
 import { withBase } from './base';
 import { opensSearch, typingIn } from './search';
@@ -130,9 +131,22 @@ export const shareable = (url: string): string =>
 /** A printed document. Its QR code falls back to the address it was opened at, which is no use to a parent here. */
 export const printable = (path: string): string => withBase(path) + (framed ? `?at=${encodeURIComponent(directOrigin())}` : '');
 
+/* ── Kept open out of sight ── */
+
+let shown = true;
+
+/** Is anybody looking? No while the dashboard keeps us open behind another page. Whatever repeats by itself asks first. */
+export const isVisible = (): boolean => shown && document.visibilityState === 'visible';
+
+function show(visible: boolean): void {
+  shown = visible;
+  // Stops every `refetchInterval`. `undefined` and not `true`, which would count a hidden browser tab as seen.
+  focusManager.setFocused(visible ? undefined : false);
+}
+
 /* ── The conversation ── */
 
-export type FromDashboard = { type: 'navigate'; path: string } | ({ type: 'appearance' } & Look);
+export type FromDashboard = { type: 'navigate'; path: string } | { type: 'visibility'; visible: boolean } | ({ type: 'appearance' } & Look);
 
 /** A message, if it is the dashboard's and one we know. */
 export function readMessage(e: { origin: string; source: unknown; data: unknown }, os: string, parent: unknown): FromDashboard | null {
@@ -142,6 +156,7 @@ export function readMessage(e: { origin: string; source: unknown; data: unknown 
   if (m.type === 'navigate') {
     return typeof m.path === 'string' && m.path.length <= 2048 && /^\/(?![/\\])[\x21-\x5b\x5d-\x7e]*$/.test(m.path) ? { type: 'navigate', path: m.path } : null;
   }
+  if (m.type === 'visibility') return typeof m.visible === 'boolean' ? { type: 'visibility', visible: m.visible } : null;
   if (m.type !== 'appearance') return null;
   const word = (v: unknown) => (typeof v === 'string' && v.length <= 40 ? v : undefined);
   return { type: 'appearance', theme: word(m.theme), accent: word(m.accent), style: word(m.style) };
@@ -163,6 +178,7 @@ export function startBridge(win: Window, os: string, dashboard: string, on: Hand
   const onMessage = (e: MessageEvent) => {
     const m = readMessage(e, os, parent);
     if (m?.type === 'appearance') on.look(m);
+    if (m?.type === 'visibility') show(m.visible);
     if (m?.type !== 'navigate' || m.path === here) return;
     if (unsaved.size > 0 && !on.mayLeave()) {
       post?.('route', { path: here }); // the dashboard already says the other address
@@ -201,6 +217,7 @@ export function startBridge(win: Window, os: string, dashboard: string, on: Hand
     win.removeEventListener('keydown', onKey);
     win.removeEventListener('pagehide', onHide);
     onHide();
+    show(true);
     dirty = false;
     post = null;
   };
