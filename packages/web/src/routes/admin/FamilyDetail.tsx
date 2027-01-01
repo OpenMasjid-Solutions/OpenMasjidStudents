@@ -491,16 +491,16 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
           <p className="muted" style={{ fontSize: '0.9rem' }}>{t('directory.noStudents')}</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
+            <table className="data-table cards-phone">
               <thead><tr><th>{t('directory.name')}</th><th>{t('directory.studentId')}</th><th>{t('directory.status')}</th><th className="actions" /></tr></thead>
               <tbody>
                 {students.map((s) => (
                   <tr key={s.id}>
-                    <td>{s.fullName}</td>
+                    <td className="row-title">{s.fullName}</td>
                     {/* The ID a parent types to pay, at the kiosk or on the donation site. Read it out
                         freely — it is printed on the statement and is not a secret. */}
-                    <td><span className="code">{s.studentCode ?? '—'}</span></td>
-                    <td>{s.status === 'withdrawn' ? <span className="chip is-muted">{t('directory.withdrawn')}</span> : <span className="chip">{t('directory.active')}</span>}</td>
+                    <td data-label={t('directory.studentId')}><span className="code">{s.studentCode ?? '—'}</span></td>
+                    <td data-label={t('directory.status')}>{s.status === 'withdrawn' ? <span className="chip is-muted">{t('directory.withdrawn')}</span> : <span className="chip">{t('directory.active')}</span>}</td>
                     <td className="actions">
                       {/* What they owe, without leaving the child you are looking at. First in the row
                           because it is the question asked most often, and the only one here finance may

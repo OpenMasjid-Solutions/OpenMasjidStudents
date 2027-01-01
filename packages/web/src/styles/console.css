@@ -352,7 +352,7 @@ body:has(.c-shell) { background: #131416; }
 @media (hover: hover) { .c-rail__item:hover .c-rail__label { opacity: 1; } }
 
 /* ── Phones and fingers ────────────────────────────────── */
-@media (min-width: 900px) { .c-phone-only { display: none; } }
+@media (min-width: 900px) { .c-phone-only, .c-phone-apps { display: none; } }
 @media (max-width: 899.98px), (pointer: coarse) {
   .c-tray { gap: 0; padding-inline: var(--gap); }
   .c-roundbtn { inline-size: 44px; block-size: 44px; }
@@ -360,14 +360,21 @@ body:has(.c-shell) { background: #131416; }
 }
 @media (pointer: coarse) { .c-menu__item { min-block-size: 44px; } }
 @media (max-width: 899.98px) {
-  .c-shell { grid-template: 'top' var(--topbar-h) 'main' minmax(0, 1fr) 'rail' 56px / minmax(0, 1fr); }
+  .c-shell { grid-template: 'top' var(--topbar-h) 'apps' auto 'main' minmax(0, 1fr) 'rail' 56px / minmax(0, 1fr); }
   .c-topbar { grid-template-columns: minmax(0, 1fr) auto; }
-  .c-apptab--home, .c-apptabs, .c-masjid, .c-tray .topclock { display: none; }
+  .c-desk-only, .c-apptab--home, .c-apptabs, .c-masjid, .c-tray .topclock { display: none; }
+  .c-phone-apps { grid-area: apps; display: flex; block-size: 44px; background: var(--surface-2); box-shadow: inset 0 -1px var(--line); overflow-x: auto; scrollbar-width: none; }
+  .c-phone-apps .c-apptab { min-inline-size: 48px; }
+  .c-phone-apps .c-apptab:focus-visible { outline-offset: -2px; }
+  /* The app that is open: a bar of color under it, and Plain colors the icon too. */
+  .c-phone-apps .c-apptab--on, [data-style='colorful'] .c-phone-apps .c-apptab--on { box-shadow: inset 0 -2px var(--accent); }
+  [data-style='plain'] .c-phone-apps .c-apptab--on > svg { color: var(--accent) !important; }
   .c-brand { min-inline-size: 0; }
   .c-brand b { overflow: hidden; text-overflow: ellipsis; }
   /* The page that is open is behind this button. */
   .c-phone-only.is-here > .c-roundbtn { color: var(--accent); }
   .c-rail { flex-direction: row; padding: 0; border-inline-end: 0; border-block-start: 1px solid var(--line); }
+  .c-find__bar input { text-overflow: ellipsis; }
   .c-rail hr, .c-rail__item--more { display: none; }
   /* A finger has no hover to ask an icon its name with, so here the names stay. */
   .c-rail__item { flex: 1; align-content: center; gap: calc(var(--gap) / 2); min-inline-size: 0; }
@@ -383,5 +390,6 @@ body:has(.c-shell) { background: #131416; }
   .c-shell--framed .c-rail__item--more { display: grid; }
 }
 .c-minimized { position: fixed; inset-block-end: calc(var(--gap) * 2); inset-inline-end: calc(var(--gap) * 2); z-index: 40; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--gap); max-inline-size: 70vw; }
+@media (max-width: 899.98px) { .c-minimized { inset-block-end: calc(56px + var(--gap) * 2); } }
 .c-minimized > .btn { max-inline-size: 240px; box-shadow: var(--shadow-pop); }
 .c-minimized bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

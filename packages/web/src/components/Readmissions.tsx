@@ -108,7 +108,7 @@ export function Readmissions() {
             )}
           </div>
           <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
+            <table className="data-table cards-phone">
               <thead>
                 <tr>
                   <th>{t('readmission.child')}</th>
@@ -120,17 +120,17 @@ export function Readmissions() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
-                    <td>
+                    <td className="row-title">
                       <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpenFor(openFor === r.id ? null : r.id)}>
                         {r.fullName}
                       </button>
                       {r.studentCode && <span className="code">{r.studentCode}</span>}
                     </td>
-                    <td>
+                    <td data-label={t('readmission.stateColumn')}>
                       <span className={cn('chip', (r.state === 'not_returning' || r.state === 'lapsed') && 'is-muted')}>{t(`readmission.state.${r.state}`)}</span>
                     </td>
-                    <td>{r.state === 'submitted' || r.state === 'approved' ? t('readmission.changedCount', { count: r.changed }) : '—'}</td>
-                    <td>
+                    <td data-label={t('readmission.changes')}>{r.state === 'submitted' || r.state === 'approved' ? t('readmission.changedCount', { count: r.changed }) : '—'}</td>
+                    <td data-label={t('readmission.actions')}>
                       <button
                         type="button"
                         className="btn btn--ghost btn--sm"

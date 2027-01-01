@@ -177,7 +177,7 @@ export function Admissions({ place }: { place?: Place }) {
         <motion.div variants={staggerContainer} initial="initial" animate="animate">
           <motion.section className="section glass" variants={staggerItem}>
             <div style={{ overflowX: 'auto' }}>
-              <table className="data-table">
+              <table className="data-table cards-phone">
                 <thead>
                   <tr>
                     <th>{t('admissions.childName')}</th>
@@ -190,15 +190,15 @@ export function Admissions({ place }: { place?: Place }) {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id}>
-                      <td>
+                      <td className="row-title">
                         <button type="button" className="btn btn--ghost btn--sm" onClick={() => openInquiry(r.id, r.childName)}>
                           {r.childName}
                         </button>
                       </td>
-                      <td>{r.parentName}</td>
-                      <td>{r.askedAbout ?? '—'}</td>
-                      <td>{formatDate(dayOf(r.createdAt, display.data?.timeZone), dateFmt)}</td>
-                      <td>
+                      <td data-label={t('admissions.parentName')}>{r.parentName}</td>
+                      <td data-label={t('admissions.askedAbout')}>{r.askedAbout ?? '—'}</td>
+                      <td data-label={t('admissions.received')}>{formatDate(dayOf(r.createdAt, display.data?.timeZone), dateFmt)}</td>
+                      <td data-label={t('admissions.stateColumn')}>
                         {/* `new` draws NO tag. An inquiry that arrived and has not been touched is the
                             ordinary case, and labelling the ordinary case is what made this board noisy
                             enough to be worth cutting (0.52.0-dev.11). */}

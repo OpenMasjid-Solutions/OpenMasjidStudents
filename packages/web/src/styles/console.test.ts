@@ -52,6 +52,16 @@ const tokens = (theme: string, accent: string, style = 'plain') => {
   return out;
 };
 
+describe('what is only for a phone', () => {
+  it('leaves a wide screen alone', () => {
+    expect(shell).toMatch(/@media \(min-width: 900px\) \{ \.c-phone-only, \.c-phone-apps \{ display: none; \} \}/);
+    // The cards are drawn only inside a narrow screen's media query, which ends at the first brace on its own line.
+    const phone = pages.match(/@media screen and \(max-width: 700px\) \{[\s\S]*?\n\}/)![0];
+    expect(phone).toContain('.cards-phone');
+    expect(pages.replace(phone, '')).not.toContain('.cards-phone');
+  });
+});
+
 describe('every color can be read', () => {
   for (const theme of ['dark', 'light'])
     for (const [style, accent] of [...['cyan', 'teal', 'sky', 'violet', 'gold'].map((a) => ['plain', a]), ['colorful', 'cyan'], ['colorful', 'teal']] as [string, string][])

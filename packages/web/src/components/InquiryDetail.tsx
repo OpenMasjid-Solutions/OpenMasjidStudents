@@ -251,7 +251,7 @@ export function InquiryDetail({ id }: { id: string }) {
             <>
               <p className="label" style={{ marginBlockStart: '1rem' }}>{t('admissions.formAnswers')}</p>
               <div style={{ overflowX: 'auto' }}>
-                <table className="data-table">
+                <table className="data-table cards-phone">
                   <thead>
                     <tr>
                       <th>{t('admissions.formField')}</th>
@@ -264,14 +264,14 @@ export function InquiryDetail({ id }: { id: string }) {
                       .filter((f) => (proposal.data!.answers[f.key] ?? '').length > 0)
                       .map((f) => (
                         <tr key={f.key}>
-                          <td>
+                          <td className="row-title">
                             {f.label}
                             {/* A note about a child's allergy should not look like a note about their
                                 previous school. */}
                             {f.medical && <> <span className="chip is-muted">{t('admissions.formMedical')}</span></>}
                           </td>
-                          <td style={{ whiteSpace: 'pre-wrap' }}>{proposal.data!.answers[f.key]}</td>
-                          <td>
+                          <td data-label={t('admissions.formAnswer')} style={{ whiteSpace: 'pre-wrap' }}>{proposal.data!.answers[f.key]}</td>
+                          <td data-label={t('admissions.formUse')}>
                             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
                               <input type="checkbox" checked={!rejected.has(f.key)} onChange={() => toggleReject(f.key)} />
                               <span className="muted">{rejected.has(f.key) ? t('admissions.formSkip') : t('admissions.formKeep')}</span>

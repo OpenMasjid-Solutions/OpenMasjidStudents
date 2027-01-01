@@ -649,22 +649,24 @@ export function Structure({ tabs, place }: { tabs: ReactNode; place?: Place }) {
                     {c.classes.map((k) => (
                       <span key={k.id} className="chip">
                         {k.name} <span className="muted">· {t('structure.nStudents', { count: k.studentCount })}</span>
-                        {/* Enrol a group into this class — the September job. The per-student dropdown
-                            on the roster stays for one-off corrections. */}
-                        <button
-                          type="button"
-                          className="link-btn"
-                          style={{ marginInlineStart: '0.35rem' }}
-                          onClick={() => openEnrol(k.id, `${c.name} · ${k.name}`)}
-                          aria-label={t('enrol.title')}
-                          title={t('enrol.title')}
-                        >
-                          <UserPlus size={12} />
-                        </button>
-                        <button type="button" className="link-btn" style={{ marginInlineStart: '0.2rem' }} onClick={() => move('class', k.id, c.classes, -1)} aria-label={t('structure.moveUp')}>↑</button>
-                        <button type="button" className="link-btn" style={{ marginInlineStart: '0.2rem' }} onClick={() => move('class', k.id, c.classes, 1)} aria-label={t('structure.moveDown')}>↓</button>
-                        <button type="button" className="link-btn" style={{ marginInlineStart: '0.2rem' }} onClick={() => setRename({ kind: 'class', id: k.id, name: k.name })} aria-label={t('common.edit')}><Pencil size={12} /></button>
-                        <button type="button" className="link-btn" style={{ marginInlineStart: '0.2rem' }} onClick={() => doClassArchive(k.id, k.name, k.studentCount)} aria-label={t('structure.archive')}>×</button>
+                        <span className="chip-tools">
+                          {/* Enrol a group into this class — the September job. The per-student dropdown
+                              on the roster stays for one-off corrections. */}
+                          <button
+                            type="button"
+                            className="link-btn"
+                            style={{ marginInlineStart: '0.35rem' }}
+                            onClick={() => openEnrol(k.id, `${c.name} · ${k.name}`)}
+                            aria-label={t('enrol.title')}
+                            title={t('enrol.title')}
+                          >
+                            <UserPlus size={12} />
+                          </button>
+                          <button type="button" className="link-btn" style={{ marginInlineStart: '0.2rem' }} onClick={() => move('class', k.id, c.classes, -1)} aria-label={t('structure.moveUp')}>↑</button>
+                          <button type="button" className="link-btn" style={{ marginInlineStart: '0.2rem' }} onClick={() => move('class', k.id, c.classes, 1)} aria-label={t('structure.moveDown')}>↓</button>
+                          <button type="button" className="link-btn" style={{ marginInlineStart: '0.2rem' }} onClick={() => setRename({ kind: 'class', id: k.id, name: k.name })} aria-label={t('common.edit')}><Pencil size={12} /></button>
+                          <button type="button" className="link-btn" style={{ marginInlineStart: '0.2rem' }} onClick={() => doClassArchive(k.id, k.name, k.studentCount)} aria-label={t('structure.archive')}>×</button>
+                        </span>
                       </span>
                     ))}
                   </div>

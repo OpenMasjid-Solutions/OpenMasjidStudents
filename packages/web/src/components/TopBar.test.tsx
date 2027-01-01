@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import '../lib/i18n';
-import { BarStart } from './TopBar';
+import { BarStart, PhoneApps } from './TopBar';
 
 const HOME = 'https://os.local/';
 const apps = [
@@ -33,6 +33,14 @@ describe('the top bar', () => {
 
   it('still has a tab for this app when OpenMasjidOS sends no list', () => {
     expect(renderToStaticMarkup(<BarStart home={HOME} apps={[]} />).match(/aria-current="page"/g)).toHaveLength(1);
+  });
+
+  it('on a phone names this app, and has Home and every app in the row under the bar', () => {
+    for (const home of [null, HOME]) expect(renderToStaticMarkup(<BarStart home={home} apps={apps} />)).toMatch(/c-phone-only">.*?<b>Students<\/b>/);
+    const html = renderToStaticMarkup(<PhoneApps home={HOME} apps={apps} />);
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([HOME, `${HOME}open/display`, `${HOME}open/my%20app%2Fx`]);
+    expect(html).not.toContain('target=');
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
   });
 
   it('no other link to OpenMasjidOS opens a new tab', () => {

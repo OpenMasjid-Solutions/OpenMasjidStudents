@@ -175,6 +175,69 @@
 .staff-console ~ .toast-wrap { inset-block-end: calc(56px + 1rem + env(safe-area-inset-bottom, 0px)); font-family: var(--font); color: var(--text-1); }
 @media (min-width: 900px) { .staff-console ~ .toast-wrap { inset-block-end: 1.5rem; } }
 
+/* ── Phones ────────────────────────────────────────────── */
+.staff-console .chip-tools { display: contents; }
+/* Anything to press is 40px or more for a finger. */
+@media screen and (max-width: 899.98px) and (pointer: coarse) {
+  .staff-console .btn--sm { min-inline-size: 40px; }
+  .staff-console .link-btn { display: inline-flex; align-items: center; min-block-size: 40px; }
+  .staff-console .chip .link-btn { justify-content: center; min-inline-size: 40px; margin: 0 !important; }
+  .staff-console .chip:has(> .chip-tools) { flex-wrap: wrap; }
+  .staff-console .chip-tools { display: flex; }
+  .staff-console button.chip { justify-content: center; min-inline-size: 44px; min-block-size: 40px; }
+  .staff-console label:has(> input:is([type='checkbox'], [type='radio'])) { min-block-size: 40px; align-content: center; }
+  .staff-console input[type='color'] { min-block-size: 40px; }
+  .staff-console .picker-btn { inset-inline-end: 0; inline-size: 40px; block-size: 40px; }
+  .staff-console .picker-control .input { padding-inline-end: 40px; }
+  .staff-console a:is([href^='tel:'], [href^='mailto:']):not(.contact-link) { display: inline-block; padding-block: .7rem; overflow-wrap: anywhere; }
+}
+
+@media screen and (max-width: 700px) {
+  .staff-console .input:placeholder-shown { text-overflow: ellipsis; }
+  /* These strips are swiped. A scroll bar would lie across the buttons. */
+  .staff-console :is(.filter-bar, .settings-nav) { scrollbar-width: none; }
+  .staff-console .admin-header > .btn { flex: 1 1 auto; }
+
+  /* One box to a row, as in the windows, so the button after them starts a row of its own: no need to push it down. */
+  .staff-console .inline-form > .field { flex: 1 1 100% !important; }
+  .staff-console .inline-form > :is(.btn, .hint) { margin-block-start: 0 !important; }
+
+  /* A cell that is a flex box drops out of its row's line. */
+  .staff-console .data-table:not(.stack-phone, .cards-phone) td.actions { display: table-cell; white-space: normal; }
+  .staff-console .data-table:not(.stack-phone, .cards-phone) td.actions .btn { margin: .15rem; }
+
+  /* admin.css's cards: the value flows beside its name instead of every word being a column of its own. */
+  .staff-console .data-table.stack-phone td[data-label] { display: flow-root; padding-inline-start: 8.1rem; }
+  .staff-console .data-table.stack-phone td[data-label]::before { float: inline-start; inline-size: 7.5rem; margin-inline-start: -8.1rem; }
+  /* A choice is too long for half a card. */
+  .staff-console .data-table.stack-phone td[data-label]:has(> select) { padding-inline-start: 0; }
+  .staff-console .data-table.stack-phone td[data-label]:has(> select)::before { float: none; display: block; margin: 0; }
+
+  /* A list of records: a card for each, two facts to a line, with its buttons at the foot. */
+  .staff-console .cards-phone thead { display: none; }
+  .staff-console .cards-phone :is(tbody, td) { display: block; }
+  .staff-console .cards-phone tr { display: flex; flex-wrap: wrap; gap: .5rem .8rem; margin-block-end: .6rem; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: var(--r-card); }
+  .staff-console .cards-phone td { flex: 1 1 40%; min-inline-size: 0; padding: 0 !important; border: 0 !important; overflow-wrap: anywhere; }
+  .staff-console .cards-phone td[data-label]::before { content: attr(data-label); display: block; color: var(--text-4); font-size: var(--fs-small); }
+  .staff-console .cards-phone td:is(.row-title, .actions, [colspan], :has(> :is(select, .btn))) { flex-basis: 100%; }
+  /* Last, so that the short facts around it share a line. */
+  .staff-console .cards-phone td:is(.actions, :has(> select)) { order: 1; }
+  .staff-console .cards-phone td:is(:empty, .actions:not(:has(*))) { display: none; }
+  .staff-console .cards-phone .row-title { color: var(--text-1); font-weight: 600; }
+  .staff-console .cards-phone .row-title > .btn { justify-content: flex-start; inline-size: 100%; text-align: start; }
+  .staff-console .cards-phone select { inline-size: 100% !important; }
+  .staff-console .cards-phone td.actions:has(*) { display: flex; flex-wrap: wrap; gap: .4rem; text-align: start; }
+  .staff-console .cards-phone td.actions .btn { flex: 1 1 auto; margin: 0; }
+  /* What a bill is made of hangs under its card. */
+  .staff-console .cards-phone .line-row { margin-inline-start: 1rem; }
+
+  /* A long name must leave room for the months beside it. */
+  .staff-console .year-sticky > .btn { justify-content: flex-start; max-inline-size: 8.5rem; white-space: normal; text-align: start; overflow-wrap: anywhere; }
+
+  .staff-console .refund-row { flex-wrap: wrap; }
+  .staff-console .refund-main { flex: 1 1 calc(100% - 3rem); }
+}
+
 /* ── Paper ─────────────────────────────────────────────── */
 /* The year view prints itself. admin.css blackens the ink on the page's root, but the panel sets its own below
    that, so it is said again here. And a shell that is exactly one screen tall would print one screen of the year. */
@@ -197,6 +260,6 @@
   }
   body:has(.c-shell) { background: #fff !important; }
   .c-shell, .c-main { display: block !important; block-size: auto !important; padding: 0 !important; overflow: visible !important; }
-  .c-topbar, .c-rail, .c-skip, .c-minimized, .staff-console ~ .toast-wrap { display: none !important; }
+  .c-topbar, .c-rail, .c-skip, .c-phone-apps, .c-minimized, .staff-console ~ .toast-wrap { display: none !important; }
   .staff-console .data-table :is(th, td) { padding-block: .12rem; }
 }

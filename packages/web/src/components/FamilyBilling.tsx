@@ -484,15 +484,15 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
           <p className="muted" style={{ fontSize: '0.9rem' }}>{t('billing.noCharges')}</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
+            <table className="data-table cards-phone">
               <tbody>
                 {chargesQ.data?.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.fullName}</td>
-                    <td>{c.label}{c.note && <span className="muted"> · {c.note}</span>}</td>
-                    <td className={c.amountCents < 0 ? 'merit-total is-pos' : ''}>{money(c.amountCents)}</td>
-                    <td>{c.periodKey ? monthLabel(c.periodKey) : '—'}</td>
-                    <td><span className={`chip ${c.status === 'invoiced' ? 'is-accent' : c.status === 'void' ? 'is-muted' : ''}`}>{t(`billing.cs_${c.status}`)}</span></td>
+                    <td className="row-title">{c.fullName}</td>
+                    <td data-label={t('billing.chargeLabel')}>{c.label}{c.note && <span className="muted"> · {c.note}</span>}</td>
+                    <td data-label={t('billing.amount')} className={c.amountCents < 0 ? 'merit-total is-pos' : ''}>{money(c.amountCents)}</td>
+                    <td data-label={t('billing.periodKey')}>{c.periodKey ? monthLabel(c.periodKey) : '—'}</td>
+                    <td data-label={t('billing.status')}><span className={`chip ${c.status === 'invoiced' ? 'is-accent' : c.status === 'void' ? 'is-muted' : ''}`}>{t(`billing.cs_${c.status}`)}</span></td>
                     <td className="actions">
                       {c.status === 'pending' && (
                         <button
@@ -594,18 +594,18 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
           <p className="muted" style={{ fontSize: '0.9rem' }}>{t('billing.noInvoices')}</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
+            <table className="data-table cards-phone">
               <thead><tr><th>{t('students.name')}</th><th>{t('billing.invoice')}</th><th>{t('billing.due')}</th><th>{t('billing.total')}</th><th>{t('billing.paid')}</th><th>{t('billing.status')}</th><th className="actions" /></tr></thead>
               <tbody>
                 {billing.data?.invoices.map((i) => (
                   <Fragment key={i.id}>
                     <tr>
-                      <td>{nameOf(i.studentId)}</td>
-                      <td>{i.label}</td>
-                      <td>{formatDate(i.dueDate, dateFormat) || '—'}</td>
-                      <td>{money(i.totalCents)}</td>
-                      <td>{money(i.paidCents)}</td>
-                      <td><span className={`chip ${i.status === 'paid' ? 'is-accent' : 'is-muted'}`}>{t(`billing.st_${i.status}`)}</span></td>
+                      <td className="row-title">{nameOf(i.studentId)}</td>
+                      <td data-label={t('billing.invoice')}>{i.label}</td>
+                      <td data-label={t('billing.due')}>{formatDate(i.dueDate, dateFormat) || '—'}</td>
+                      <td data-label={t('billing.total')}>{money(i.totalCents)}</td>
+                      <td data-label={t('billing.paid')}>{money(i.paidCents)}</td>
+                      <td data-label={t('billing.status')}><span className={`chip ${i.status === 'paid' ? 'is-accent' : 'is-muted'}`}>{t(`billing.st_${i.status}`)}</span></td>
                       <td className="actions">
                         {/* The bill as a document a family can be handed — one child, one period,
                             line by line, on the masjid's letterhead. Opens in a tab so the browser's
@@ -623,12 +623,12 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                       i.lines.map((l) => (
                         <tr key={l.itemId} className="line-row">
                           <td />
-                          <td colSpan={2} style={{ paddingInlineStart: '1.4rem' }}>
+                          <td className="row-title" colSpan={2} style={{ paddingInlineStart: '1.4rem' }}>
                             <span className={`chip ${l.kind === 'tuition' ? 'is-muted' : 'is-accent'}`}>{t(`billing.kind_${l.kind}`)}</span> {l.label}
                           </td>
-                          <td>{money(l.amountCents)}</td>
-                          <td>{money(l.coveredCents)}</td>
-                          <td className="muted">{l.balanceCents === 0 ? t('billing.lineSettled') : t('billing.lineOwing', { amount: money(l.balanceCents) })}</td>
+                          <td data-label={t('billing.total')}>{money(l.amountCents)}</td>
+                          <td data-label={t('billing.paid')}>{money(l.coveredCents)}</td>
+                          <td className="muted" data-label={t('billing.status')}>{l.balanceCents === 0 ? t('billing.lineSettled') : t('billing.lineOwing', { amount: money(l.balanceCents) })}</td>
                           <td />
                         </tr>
                       ))}
@@ -675,7 +675,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
 
         {(billing.data?.payments ?? []).length > 0 && (
           <div style={{ overflowX: 'auto', marginBlockStart: '0.75rem' }}>
-            <table className="data-table">
+            <table className="data-table cards-phone">
               <thead>
                 <tr>
                   <th>{t('students.name')}</th>
@@ -697,18 +697,18 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
               <tbody>
                 {billing.data?.payments.map((p) => (
                   <tr key={p.id}>
-                    <td>{nameOf(p.studentId)}</td>
-                    <td className={p.amountCents < 0 ? 'merit-total is-neg' : 'merit-total is-pos'}>{money(p.amountCents)}</td>
-                    <td>
+                    <td className="row-title">{nameOf(p.studentId)}</td>
+                    <td data-label={t('billing.amount')} className={p.amountCents < 0 ? 'merit-total is-neg' : 'merit-total is-pos'}>{money(p.amountCents)}</td>
+                    <td data-label={t('billing.paidFor')}>
                       {p.paidFor.labels.length > 0
                         ? `${p.paidFor.labels.join(' · ')}${p.paidFor.more > 0 ? ` · ${t('refund.andMore', { count: p.paidFor.more })}` : ''}`
                         : /* Allocated to nothing: paid before any bill existed, sitting as credit. A blank
                              cell here reads as missing data rather than as money in hand. */
                           <span className="muted">{p.reversalOf ? t('billing.paidForReversal') : p.amountCents < 0 ? '—' : t('refund.paidAhead')}</span>}
                     </td>
-                    <td>{t(`billing.ch_${p.channel}`, p.channel)}</td>
-                    <td>{formatDate(p.occurredOn, dateFormat)}</td>
-                    <td className="muted">{p.memo ?? ''}</td>
+                    <td data-label={t('billing.channel')}>{t(`billing.ch_${p.channel}`, p.channel)}</td>
+                    <td data-label={t('billing.date')}>{formatDate(p.occurredOn, dateFormat)}</td>
+                    <td className="muted" data-label={t('billing.memo')}>{p.memo ?? ''}</td>
                     {/*
                         WHO TOOK THE MONEY — a person, or nobody.
                         A card or kiosk payment records itself, so there is no person to name. It used to
@@ -718,7 +718,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                         Keyed on whether the channel is one a PERSON can record, so the standing
                         arrangement (a manual channel, stamped 'Standing arrangement') still names itself.
                     */}
-                    <td className="muted">{MANUAL_CHANNELS.includes(p.channel as ManualChannel) && p.by ? p.by : t('billing.recordedAuto')}</td>
+                    <td className="muted" data-label={t('billing.recordedBy')}>{MANUAL_CHANNELS.includes(p.channel as ManualChannel) && p.by ? p.by : t('billing.recordedAuto')}</td>
                     {/* Reverse is a LEDGER-ONLY action, so it is offered only where that is the whole
                         story. A card payment's money is at Stripe: reversing it here would re-open the
                         bill while the family stayed charged, and would then block the real refund. The

@@ -483,7 +483,7 @@ export function Billing({ canManagePlans, place }: { canManagePlans: boolean; pl
           <p className="muted" style={{ fontSize: '0.9rem' }}>{t('billing.noCharges')}</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
+            <table className="data-table cards-phone">
               <thead>
                 <tr>
                   <th>{t('students.name')}</th>
@@ -497,11 +497,11 @@ export function Billing({ canManagePlans, place }: { canManagePlans: boolean; pl
               <tbody>
                 {chargesQ.data?.slice(0, 60).map((c) => (
                   <tr key={c.id}>
-                    <td>{c.fullName}</td>
-                    <td>{c.label}{c.note && <span className="muted"> · {c.note}</span>}</td>
-                    <td className={c.amountCents < 0 ? 'merit-total is-pos' : ''}>{money(c.amountCents)}</td>
-                    <td>{c.periodKey ? monthLabel(c.periodKey) : '—'}</td>
-                    <td><span className={`chip ${c.status === 'invoiced' ? 'is-accent' : c.status === 'void' ? 'is-muted' : ''}`}>{t(`billing.cs_${c.status}`)}</span></td>
+                    <td className="row-title">{c.fullName}</td>
+                    <td data-label={t('billing.chargeLabel')}>{c.label}{c.note && <span className="muted"> · {c.note}</span>}</td>
+                    <td data-label={t('billing.amount')} className={c.amountCents < 0 ? 'merit-total is-pos' : ''}>{money(c.amountCents)}</td>
+                    <td data-label={t('billing.periodKey')}>{c.periodKey ? monthLabel(c.periodKey) : '—'}</td>
+                    <td data-label={t('billing.status')}><span className={`chip ${c.status === 'invoiced' ? 'is-accent' : c.status === 'void' ? 'is-muted' : ''}`}>{t(`billing.cs_${c.status}`)}</span></td>
                     <td className="actions">
                       {c.status === 'pending' && (
                         <button type="button" className="btn btn--ghost btn--sm is-danger" disabled={chargeVoid.isPending} onClick={() => doChargeVoid(c.id, c.label, c.amountCents)}>{t('billing.voidCharge')}</button>

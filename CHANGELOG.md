@@ -71,6 +71,9 @@ follows [Keep a Changelog](https://keepachangelog.com/), and the project uses
   Nothing works differently, and the parent portal looks as it did.
 - **The office and finance pages have a color of their own: the amber of the app's icon.** If you prefer the
   neutral look, choose Plain under Appearance in OpenMasjidOS. It changes every app together.
+- The office and finance pages fit a phone better. Lists show a card for each student, bill or charge, buttons are
+  big enough for a finger, and nothing runs off the side. If you opened the app from OpenMasjidOS, your other apps
+  are in a row under the top bar.
 - The top bar has a search for pages. Press `/` or Ctrl+K. If you opened the app from OpenMasjidOS, it finds your
   other apps and OpenMasjidOS settings too. It does not search students.
 - The top bar shows your masjid's name and the same clock as OpenMasjidOS. Your school's name stays on your own

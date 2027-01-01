@@ -402,7 +402,7 @@ export function Students({ readOnly = false, place }: { readOnly?: boolean; plac
                     <span className="chip is-muted">{klass.rows.length}</span>
                   </div>
                   <div style={{ overflowX: 'auto' }}>
-                    <table className="data-table">
+                    <table className="data-table cards-phone">
                       <thead>
                         <tr>
                           <th>{t('students.name')}</th>
@@ -416,13 +416,13 @@ export function Students({ readOnly = false, place }: { readOnly?: boolean; plac
                       <tbody>
                         {klass.rows.map((s) => (
                           <tr key={s.id}>
-                            <td>
+                            <td className="row-title">
                               <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFamily(s.familyId, s.familyName)}>
                                 {s.fullName}
                               </button>
                             </td>
-                            <td>{ageFromDob(s.dob) ?? <span className="muted">—</span>}</td>
-                            <td>
+                            <td data-label={t('students.age')}>{ageFromDob(s.dob) ?? <span className="muted">—</span>}</td>
+                            <td data-label={t('students.class')}>
                               {readOnly ? (
                                 <span>{s.className ?? t('students.unplaced')}</span>
                               ) : (
@@ -440,7 +440,7 @@ export function Students({ readOnly = false, place }: { readOnly?: boolean; plac
                                 </select>
                               )}
                             </td>
-                            <td>
+                            <td data-label={t('students.status')}>
                               <span className={`chip ${s.status === 'withdrawn' ? 'is-muted' : ''}`}>
                                 {s.status === 'withdrawn' ? t('directory.withdrawn') : t('directory.active')}
                               </span>

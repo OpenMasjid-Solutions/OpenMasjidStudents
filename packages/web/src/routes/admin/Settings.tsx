@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 OpenMasjid-Solutions
 /** Admin settings — how this madrasah appears, who gets told what, and how it is paid. */
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Trash2, Send, School, GraduationCap, MessageCircle, CreditCard, UserCog, SlidersHorizontal, type LucideIcon } from 'lucide-react';
@@ -66,6 +66,14 @@ export function Settings({ start = 'details' }: { start?: string }) {
     if (main && pane.current!.getBoundingClientRect().top < main.getBoundingClientRect().top) main.scrollTo({ top: 0 });
   }
 
+  // A link can open a section whose button is past the edge of a phone's strip.
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const show = () => strip.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    show();
+    void document.fonts.ready.then(show); // the names are wider once their font is here
+  }, []);
+
   return (
     <motion.div className="page" variants={fadeRise} initial="initial" animate="animate">
       <header className="page-head">
@@ -74,7 +82,7 @@ export function Settings({ start = 'details' }: { start?: string }) {
       </header>
 
       <div className="settings-layout">
-        <nav className="settings-nav" aria-label={t('settings.title')}>
+        <nav ref={strip} className="settings-nav" aria-label={t('settings.title')}>
           {SECTIONS.map((s) => (
             <button
               key={s.id}
