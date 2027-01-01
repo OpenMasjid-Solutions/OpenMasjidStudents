@@ -54,6 +54,20 @@ const STATEMENT_CSP = [
   "base-uri 'none'",
 ].join('; ');
 
+/** `?at=`: opened from inside the OpenMasjidOS dashboard, where the address we are reached by lets only that admin in.
+ *  The page says which one works for everybody. Another port of this same machine and nothing else, so a link
+ *  somebody made cannot put another site's address in a printed QR code. */
+function directOrigin(req: FastifyRequest): string {
+  const { at } = req.query as { at?: unknown };
+  if (typeof at !== 'string') return '';
+  try {
+    const url = new URL(at);
+    return /^https?:$/.test(url.protocol) && url.origin === at && url.hostname === new URL(`http://${req.headers.host}`).hostname ? at : '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * The origin a printed QR points at.
  *
@@ -72,6 +86,8 @@ const STATEMENT_CSP = [
 function baseUrlFor(req: FastifyRequest): string {
   const shared = portalBase();
   if (shared) return shared;
+  const own = directOrigin(req);
+  if (own) return `${own}${mountFor(req.raw, config.basePath)}`;
   const xfp = req.headers['x-forwarded-proto'];
   const proto = (Array.isArray(xfp) ? xfp[0] : xfp)?.split(',')[0].trim() || req.protocol || 'http';
   const host = req.headers.host || `localhost:${config.port}`;

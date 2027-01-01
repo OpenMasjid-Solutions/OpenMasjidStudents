@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowRightLeft, CalendarRange, Layers, Pencil, Plus, School, UserPlus } from 'lucide-react';
 import { fadeRise, staggerContainer, staggerItem } from '../../lib/motion';
 import { trpc } from '../../lib/trpc';
+import { useUnsaved } from '../../lib/embed';
 import { MONTH_NAMES, schoolYearSpan } from '../../lib/months';
 import { parseCents } from '../../lib/money';
 import { useWindows } from '../../components/Windows';
@@ -131,6 +132,7 @@ export function Structure({ tabs, place }: { tabs: ReactNode; place?: Place }) {
   /** Per-course "add a class" input, keyed by course id — so two courses can be edited at once. */
   const [newClass, setNewClass] = useState<Record<string, string>>({});
   const [rename, setRename] = useState<{ kind: 'course' | 'class'; id: string; name: string } | null>(null);
+  useUnsaved(newYear, yearEdit, newTerm, termEdit, newSchool, schoolRename, newCourse, Object.values(newClass).join(''), rename);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 

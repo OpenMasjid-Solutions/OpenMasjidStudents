@@ -4,11 +4,33 @@
  *  Only `.c-main` scrolls. Needs a WindowsProvider above it, and `.staff-console` (App.tsx) for its colors. */
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AppWindow } from 'lucide-react';
 import { Rail } from './Rail';
 import { TopBar, type ShellProps } from './TopBar';
 import { WindowManager } from './WindowManager';
+import { useWindows } from './Windows';
+import { cn } from '../lib/cn';
 
-export function AppShell({ children, ...shell }: ShellProps & { children: ReactNode }) {
+/** The way back to a minimized window without the top bar's menu of them. */
+function Minimized() {
+  const { t } = useTranslation();
+  const { windows, restore } = useWindows();
+  const down = windows.filter((w) => w.minimized);
+  if (!down.length) return null;
+  return (
+    <div className="c-minimized" role="group" aria-label={t('nav.openWindows')}>
+      {down.map((w) => (
+        <button key={w.id} type="button" className="btn btn--sm" onClick={() => restore(w.id)}>
+          {w.icon ?? <AppWindow size={15} aria-hidden="true" />}
+          <bdi>{w.title}</bdi>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** `framed`: inside OpenMasjidOS's page, whose own top bar is above this one's place. */
+export function AppShell({ children, framed = false, ...shell }: ShellProps & { framed?: boolean; children: ReactNode }) {
   const { items, active, onNavigate } = shell;
   const { t } = useTranslation();
   const main = useRef<HTMLElement>(null);
@@ -23,14 +45,15 @@ export function AppShell({ children, ...shell }: ShellProps & { children: ReactN
 
   return (
     <>
-      <div className="c-shell">
+      <div className={cn('c-shell', framed && 'c-shell--framed')}>
         <button type="button" className="c-skip" onClick={() => main.current?.focus()}>{t('nav.skip')}</button>
-        <TopBar {...shell} />
+        {!framed && <TopBar {...shell} />}
         <Rail items={items} active={active} onNavigate={onNavigate} />
         <main ref={main} className="c-main" tabIndex={-1}>{children}</main>
       </div>
       {/* Outside the shell's grid: a window goes above all of it. */}
       <WindowManager />
+      {framed && <Minimized />}
     </>
   );
 }

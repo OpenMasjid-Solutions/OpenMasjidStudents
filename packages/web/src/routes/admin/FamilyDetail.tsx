@@ -16,6 +16,7 @@ import { trpc } from '../../lib/trpc';
 import { cn } from '../../lib/cn';
 import { monthLabel } from '../../lib/months';
 import { withBase } from '../../lib/base';
+import { directOrigin, printable, useUnsaved } from '../../lib/embed';
 import { formatUsPhone, telHref } from '../../lib/phone';
 import { formatMoney, parseCents } from '../../lib/money';
 import { StudentPicker } from '../../components/StudentPicker';
@@ -234,6 +235,13 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
   const [grd, setGrd] = useState({ name: '', phone: '', email: '', relation: '', phoneCountry: '' });
   const [showEC, setShowEC] = useState(false);
   const [ec, setEc] = useState({ name: '', phone: '', relation: '' });
+  useUnsaved(
+    guardianEdit,
+    !!siblingId,
+    showStudent && !!(stu.fullName || stu.dob || stu.feePlanId || stu.firstMonth),
+    showGuardian && Object.values(grd).some(Boolean),
+    showEC && Object.values(ec).some(Boolean),
+  );
 
   async function submitStudent(e: FormEvent) {
     e.preventDefault();
@@ -303,7 +311,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
     try {
       const r = await invite.mutateAsync({ guardianId });
       // Always show the link: it works whether or not the email went out (CLAUDE.md §12).
-      const full = r.url.startsWith('http') ? r.url : `${window.location.origin}${withBase(r.url)}`;
+      const full = r.url.startsWith('http') ? r.url : `${directOrigin()}${withBase(r.url)}`;
       setInviteLinks((m) => ({ ...m, [guardianId]: full }));
       setMailNote((m) => ({ ...m, [guardianId]: explainSkip(r.mailSkipped, r.emailed) }));
     } catch (err) {
@@ -434,7 +442,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
     setInviteErr((e) => ({ ...e, [guardianId]: '' }));
     try {
       const r = await guardianReset.mutateAsync({ guardianId });
-      const full = r.url.startsWith('http') ? r.url : `${window.location.origin}${withBase(r.url)}`;
+      const full = r.url.startsWith('http') ? r.url : `${directOrigin()}${withBase(r.url)}`;
       setInviteLinks((m) => ({ ...m, [guardianId]: full }));
       setMailNote((m) => ({ ...m, [guardianId]: explainSkip(r.mailSkipped, r.emailed) }));
     } catch (err) {
@@ -460,7 +468,7 @@ export function FamilyDetail({ familyId, readOnly = false }: { familyId: string;
               exactly the same two roles. */}
           <a
             className="btn btn--ghost btn--sm"
-            href={withBase(`/sheets/family/${familyId}`)}
+            href={printable(`/sheets/family/${familyId}`)}
             target="_blank"
             rel="noopener noreferrer"
           >

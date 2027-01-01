@@ -30,6 +30,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NotebookPen, Save, Stethoscope, Trash2 } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { dayOf, formatDate } from '../lib/dates';
 import { FieldGrid, changedFields, seedDraft, type FieldSpec, type FieldValue } from './RecordFields';
 
@@ -59,11 +60,14 @@ export function StudentRecord({ studentId, readOnly = false }: { studentId: stri
     if (q.data) setDraft(seedDraft(q.data.student as Record<string, unknown>, q.data.fields as FieldSpec[]));
   }, [q.data, stamp]);
 
+  const changes = changedFields(row, (q.data?.fields ?? []) as FieldSpec[], draft);
+  // The draft is filled in just after the record arrives, so until then everything would look changed.
+  useUnsaved(note, Object.keys(draft).length > 0 && Object.keys(changes).length > 0);
+
   if (q.isLoading || !q.data || !row) return <p className="empty">{t('common.loading')}</p>;
 
   const fields = q.data.fields as FieldSpec[];
   const dateFmt = display.data?.dateFormat ?? 'iso';
-  const changes = changedFields(row, fields, draft);
 
   async function submit() {
     setErr('');

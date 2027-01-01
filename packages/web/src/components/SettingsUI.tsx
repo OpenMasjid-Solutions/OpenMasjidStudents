@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Check, Copy } from 'lucide-react';
 import { numberBoxChange } from '../lib/numberBox';
 import { OsText, type OsPage } from './OsLink';
+import { useUnsaved } from '../lib/embed';
 import { Toggle } from './Toggle';
 
 export type Note = { ok: boolean; text: string } | null;
@@ -98,6 +99,7 @@ export function AlertChoices<E extends string>({ who, events, chosen, onChange, 
 export function NumberBox({ id, min, max, saved, scale = 1, shown = String(saved / scale), onSave }: { id: string; min: number; max: number; saved: number; scale?: number; shown?: string; onSave: (n: number) => void }) {
   const { t } = useTranslation();
   const [bad, setBad] = useState(false);
+  useUnsaved(bad);
   return (
     <>
       <input

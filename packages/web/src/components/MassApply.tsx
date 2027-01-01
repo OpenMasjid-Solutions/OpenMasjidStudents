@@ -16,6 +16,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { formatMoney, parseCents, parseSignedCents } from '../lib/money';
 import { PeriodMonthSelect } from './InvoiceGenFields';
 
@@ -55,6 +56,7 @@ export function MassApply({ currency }: { currency: string }) {
 
   const [result, setResult] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  useUnsaved(!result && !!(picked.size || feePlanId || feeOverride || note || chargeItemId || chargeLabel || chargeAmount));
 
   const money = (c: number) => formatMoney(c, currency);
   const courses = tree.data ?? [];

@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { CalendarDays, ClipboardList, Copy, GraduationCap, Mail, MessageSquare, Phone, School, Trash2, User } from 'lucide-react';
 import { OsText } from './OsLink';
 import { trpc, type RouterOutputs } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { dayOf, formatDate } from '../lib/dates';
 import { AdmitInquiry } from './AdmitInquiry';
 import { useWindows } from './Windows';
@@ -46,6 +47,7 @@ export function InquiryDetail({ id }: { id: string }) {
   /** Field keys the office has struck off the family's form. Rejecting is the exception, so the set
    *  holds what is REFUSED rather than what is kept — an empty set means "approve what they sent". */
   const [rejected, setRejected] = useState<Set<string>>(new Set());
+  useUnsaved(reason, rejected.size > 0 && q.data?.inquiry.state !== 'admitted');
   const [err, setErr] = useState('');
 
   if (q.isLoading || !q.data) return <p className="empty">{t('common.loading')}</p>;

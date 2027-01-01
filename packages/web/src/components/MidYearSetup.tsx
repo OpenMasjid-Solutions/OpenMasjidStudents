@@ -23,6 +23,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { monthLabel } from '../lib/months';
 import { formatMoney, parseCents } from '../lib/money';
 
@@ -54,6 +55,7 @@ export function MidYearSetup({ currency }: { currency: string }) {
   const [query, setQuery] = useState('');
   const [done, setDone] = useState<{ owed: number; ahead: number; skipped: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  useUnsaved(!done && (!!goLive || !!memo || Object.values(rows).some((r) => r.paidThrough || r.amount)));
 
   const goLivePeriod = goLive || status.data?.suggestedGoLive || '';
   const money = (c: number) => formatMoney(c, currency);

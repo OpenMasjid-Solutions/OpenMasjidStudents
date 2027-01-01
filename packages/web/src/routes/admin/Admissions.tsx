@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
 import { ArrowDown, ArrowUp, Inbox, UserPlus } from 'lucide-react';
 import { trpc } from '../../lib/trpc';
+import { useUnsaved } from '../../lib/embed';
 import { ConsentCheck } from '../../components/ConsentCheck';
 import { SubTabs } from '../../components/SubTabs';
 import { cn } from '../../lib/cn';
@@ -31,6 +32,7 @@ import { dayOf, formatDate } from '../../lib/dates';
 import { useWindows } from '../../components/Windows';
 import { InquiryDetail } from '../../components/InquiryDetail';
 import { Readmissions } from '../../components/Readmissions';
+import { useReport } from '../../components/Jump';
 
 /** The filters, in the order an office works them: everything live, then one state at a time. */
 const FILTERS = ['open', 'new', 'waitlisted', 'admission', 'declined', 'admitted'] as const;
@@ -41,10 +43,12 @@ export function Admissions({ place }: { place?: Place }) {
   const utils = trpc.useUtils();
   const { open } = useWindows();
   const [view, setView] = useState<'inquiries' | 'readmission'>(place?.view === 'readmission' ? 'readmission' : 'inquiries');
+  useReport('admissions', view === 'readmission' ? view : undefined);
   const [filter, setFilter] = useState<Filter>('open');
   const [adding, setAdding] = useState(place?.open?.kind === 'add');
   const [err, setErr] = useState('');
   const [form, setForm] = useState({ childName: '', parentName: '', email: '', phone: '', askedAbout: '', message: '' });
+  useUnsaved(adding && view === 'inquiries' && Object.values(form).some(Boolean));
 
   const list = trpc.admissions.list.useQuery({ state: filter, limit: 200 });
   const display = trpc.settings.display.useQuery();

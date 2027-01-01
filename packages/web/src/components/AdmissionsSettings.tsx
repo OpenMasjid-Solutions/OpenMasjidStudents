@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
 import { OsText } from './OsLink';
 import { trpc, type RouterOutputs } from '../lib/trpc';
+import { shareable, useUnsaved } from '../lib/embed';
 import { CopyButton, NumberBox, SaveNote, SwitchRow, Warn, useSave } from './SettingsUI';
 
 type TextKey = RouterOutputs['admissions']['settingsGet']['textKeys'][number];
@@ -152,7 +153,7 @@ function TabletMode() {
                 // The URL when the platform has told us our own address, the raw token otherwise — an office
                 // with Remote access off still has a LAN address to type, and the token is the half that
                 // matters. Same fallback as the re-admission link box.
-                setLink(r.url || r.token);
+                setLink(shareable(r.url) || r.token);
               })
             }
           >
@@ -188,8 +189,9 @@ function FormWording() {
   const saveText = trpc.admissions.textSet.useMutation();
   const save = useSave();
   const [wording, setWording] = useState<Record<string, string>>({});
-  if (!cfg) return null;
   const dirty = Object.keys(wording).length > 0;
+  useUnsaved(dirty);
+  if (!cfg) return null;
 
   const persist = (input: Parameters<typeof saveText.mutateAsync>[0]) =>
     save.run(async () => {
@@ -236,6 +238,7 @@ export function AdmissionsAdvanced() {
   const limits = useAdmissionsPolicy();
   const tablet = useAdmissionsPolicy();
   const [origin, setOrigin] = useState('');
+  useUnsaved(origin);
   if (!site.cfg) return null;
   const cfg = site.cfg;
 

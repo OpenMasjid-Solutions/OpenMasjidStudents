@@ -197,6 +197,6 @@
   }
   body:has(.c-shell) { background: #fff !important; }
   .c-shell, .c-main { display: block !important; block-size: auto !important; padding: 0 !important; overflow: visible !important; }
-  .c-topbar, .c-rail, .c-skip, .staff-console ~ .toast-wrap { display: none !important; }
+  .c-topbar, .c-rail, .c-skip, .c-minimized, .staff-console ~ .toast-wrap { display: none !important; }
   .staff-console .data-table :is(th, td) { padding-block: .12rem; }
 }

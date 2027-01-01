@@ -58,6 +58,7 @@ import { OsText } from './OsLink';
 import { FromMasjid } from './FromMasjid';
 import { deviceTimeZone } from '../lib/dates';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { useSaveStripeAccount } from '../lib/stripeAccount';
 import { toCsv, downloadCsv } from '../lib/csv';
 import { downloadXlsx, toXlsx } from '../lib/xlsxWrite';
@@ -160,6 +161,7 @@ export function FirstRunSetup() {
    *  argon2 hash — so if this is dismissed without being written down, the way back is a reset on the
    *  Staff tab, and the handover panel says exactly that. */
   const [handover, setHandover] = useState<{ username: string; tempPassword: string } | null>(null);
+  useUnsaved(name !== null || currency !== null || color !== null || account !== null || (zone !== null && zone !== settings.data?.timeZone), newYear, newTerm, newCourse, Object.values(newClass).join(''), newPlan, newStaff.username + newStaff.displayName);
 
   const money = (c: number) => formatMoney(c, settings.data?.currency ?? 'usd');
   const suggestedLabel = suggestYearLabel(newYear.startYear, newYear.startMonth, newYear.endMonth);

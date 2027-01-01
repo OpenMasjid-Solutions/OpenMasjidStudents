@@ -18,6 +18,7 @@ import { useEffect } from 'react';
 import { prefsStore } from './prefs';
 import type { Prefs } from './prefs';
 import { withBase } from './base';
+import { keepClaim } from './embed';
 
 const FOLLOW_KEY = 'omos-follow-appearance';
 
@@ -46,10 +47,13 @@ function normTheme(v: unknown): Prefs['theme'] {
   return THEME_VALUES.includes(String(v)) ? (v as Prefs['theme']) : 'system';
 }
 
-interface OmosAppearance {
+export interface Look {
   theme?: string;
   accent?: string;
   style?: string;
+}
+interface OmosAppearance extends Look {
+  embed?: unknown;
   /** What the fragment calls `style`. */
   s?: string;
 }
@@ -96,15 +100,26 @@ export function hydrateAppearance(): void {
     return;
   }
   setFollowing(true);
+  keepClaim(omos);
   prefsStore.patch(appearancePatch(omos));
+}
+
+/** The dashboard we are framed in says how it looks as it changes, so its word is newer than any poll's. */
+let told = false;
+export function adoptLook(look: Look): void {
+  told = true;
+  setFollowing(true);
+  prefsStore.patch(appearancePatch(look));
 }
 
 /** One-shot pull of the OS's current appearance via our same-origin relay. */
 export async function fetchOmosAppearance(): Promise<void> {
+  if (told) return;
   try {
     const res = await fetch(withBase('/api/public/appearance'), { credentials: 'omit' });
     if (!res.ok) return;
-    prefsStore.patch(appearancePatch((await res.json()) as OmosAppearance));
+    const look = (await res.json()) as OmosAppearance;
+    if (!told) prefsStore.patch(appearancePatch(look));
   } catch {
     /* platform offline — keep the current look (the #omos fragment, if any, already themed us) */
   }

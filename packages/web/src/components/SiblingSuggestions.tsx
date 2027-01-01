@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link2, Users, Check } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { formatUsPhone } from '../lib/phone';
 import { cn } from '../lib/cn';
 
@@ -38,6 +39,7 @@ export function SiblingSuggestions({ onDone, doneLabel }: { onDone?: () => void;
   const [err, setErr] = useState<string | null>(null);
 
   const groups = suggestions.data ?? [];
+  useUnsaved(groups.some((g) => ticked[g.key] && !linked[g.key] && ticked[g.key]!.size !== (g.reason === 'contact' ? g.students.length : 0)));
 
   // Seed the ticks once the suggestions land. Strong evidence pre-ticked, weak evidence not — the
   // difference between "confirm this" and "have a look at this".

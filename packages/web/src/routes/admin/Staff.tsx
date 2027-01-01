@@ -11,6 +11,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatUsPhone } from '../../lib/phone';
 import { trpc, type RouterOutputs } from '../../lib/trpc';
+import { useUnsaved } from '../../lib/embed';
 import { cn } from '../../lib/cn';
 
 const MIN_PW = 12;
@@ -60,6 +61,7 @@ export function Staff() {
   const wa = trpc.whatsapp.get.useQuery();
   const setContact = trpc.staff.setContact.useMutation();
   const [waFor, setWaFor] = useState<{ id: string; username: string; phone: string; phoneCountry: string; events: AlertEvent[] } | null>(null);
+  useUnsaved(f, pwFor, waFor);
   /**
    * ALWAYS OFFERED, on every account (0.50.0-dev.4).
    *

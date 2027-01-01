@@ -20,7 +20,7 @@ import { cn } from '../../lib/cn';
 import { trpc } from '../../lib/trpc';
 import { monthLabel } from '../../lib/months';
 import { ConsentCheck } from '../../components/ConsentCheck';
-import { withBase } from '../../lib/base';
+import { printable, useUnsaved } from '../../lib/embed';
 import type { Place } from '../../lib/adminPath';
 import { useOpenForm } from '../../components/Jump';
 import { useWindows } from '../../components/Windows';
@@ -87,6 +87,8 @@ export function Students({ readOnly = false, place }: { readOnly?: boolean; plac
    *
    *  `billFromPeriod` empty is the default and means "bill nothing yet" — see the field below. */
   const [stu, setStu] = useState({ fullName: '', dob: '', feePlanId: '', classId: '', linkToStudentId: '', billFromPeriod: '', firstMonth: '' });
+  // The plan, class and month stay filled in for the next child, so they say nothing by themselves.
+  useUnsaved(adding && !!(stu.fullName || stu.dob || stu.linkToStudentId || stu.firstMonth));
   /** The months a catch-up may start from: this school year's, back to the billing floor, up to now. */
   const billFrom = trpc.billing.billFromMonths.useQuery({ schoolId });
   /** What the catch-up did, so five new invoices are never created silently. */
@@ -217,7 +219,7 @@ export function Students({ readOnly = false, place }: { readOnly?: boolean; plac
             behind `readOnly`: finance reads Student IDs and prints these, and the route allows exactly
             the same two roles. It is a page of its own rather than a print of this screen, which is what
             the import's Print button used to do (people/idSheet.ts). */}
-        <a className="btn btn--ghost no-mobile" href={withBase(`/sheets/ids/${schoolId ?? 'all'}`)} target="_blank" rel="noopener noreferrer">
+        <a className="btn btn--ghost no-mobile" href={printable(`/sheets/ids/${schoolId ?? 'all'}`)} target="_blank" rel="noopener noreferrer">
           <Printer size={14} /> {t('students.printIds')}
         </a>
         {!readOnly && (

@@ -23,6 +23,7 @@ import { motion } from 'motion/react';
 import { Check, ChevronDown, ChevronRight, GraduationCap } from 'lucide-react';
 import { fadeRise } from '../lib/motion';
 import { trpc, type RouterOutputs } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { formatMoney, parseCents } from '../lib/money';
 import { monthName } from '../lib/months';
 import { leaversToWithdraw } from '../lib/leavers';
@@ -88,6 +89,7 @@ export function YearRollover({ schoolId, onDone }: { schoolId?: string; onDone?:
   const [joining, setJoining] = useState<{ admission: string; readmission: string } | null>(null);
   const [askFamilies, setAskFamilies] = useState(true);
   const [asked, setAsked] = useState<{ created: number; existing: number } | null>(null);
+  useUnsaved(!done && (!!year || !!joining || [moves, studentMoves, leaving, amounts].some((m) => Object.keys(m).length > 0)));
 
   /** Filled in once, the first time the step is reached — after that it is the office's to edit. */
   const joiningEff = joining ?? lastJoining;

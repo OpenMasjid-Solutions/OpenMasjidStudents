@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Home, Save } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { FieldGrid, changedFields, seedDraft, type FieldSpec, type FieldValue } from './RecordFields';
 
 export function HouseholdFields({
@@ -50,9 +51,10 @@ export function HouseholdFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `fields` is server-owned and stable per render
   }, [stamp, family]);
 
-  if (fields.length === 0) return null;
-
   const changes = changedFields(family, fields, draft);
+  // The draft is filled in just after the first drawing, so until then everything would look changed.
+  useUnsaved(Object.keys(draft).length > 0 && Object.keys(changes).length > 0);
+  if (fields.length === 0) return null;
 
   async function submit() {
     setErr('');

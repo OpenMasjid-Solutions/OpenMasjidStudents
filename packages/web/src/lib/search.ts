@@ -29,6 +29,10 @@ export function matching<T extends Findable>(query: string, items: T[]): T[] {
     .map((m) => m.item);
 }
 
+/** Would a key pressed here be typed into something? */
+export const typingIn = (at: EventTarget | null): boolean =>
+  at instanceof Element && !!at.closest('input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable]');
+
 /** Does this key open the search? "/" is only a letter while somebody is typing. */
 export function opensSearch(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>, typing: boolean): boolean {
   if (e.altKey) return false;

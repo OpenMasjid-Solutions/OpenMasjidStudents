@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MONTH_NAMES } from '../lib/months';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 
 export type InvoiceGen = { periodKey: string; label: string; dueDate: string };
 
@@ -52,13 +53,21 @@ export function previewInvoiceLabel(template: string, periodKey: string): string
 export function useInvoiceGen() {
   const cfg = trpc.billing.invoiceLabelConfig.useQuery();
   const [gen, setGen] = useState<InvoiceGen>({ periodKey: '', label: '', dueDate: '' });
+  /** The wording the last bills were made with. One household's is not saved as everybody's, so it is kept here. */
+  const [used, setUsed] = useState('');
+  useUnsaved(!!gen.dueDate || (!!cfg.data && !!gen.label && gen.label !== cfg.data.template && gen.label !== used));
+  /** Bills were made: only the due date clears, and the month and wording stay for the next ones. */
+  const made = () => {
+    setUsed(gen.label);
+    setGen((g) => ({ ...g, dueDate: '' }));
+  };
 
   useEffect(() => {
     if (!cfg.data) return;
     setGen((g) => ({ ...g, periodKey: g.periodKey || cfg.data!.suggested, label: g.label || cfg.data!.template }));
   }, [cfg.data]);
 
-  return { gen, setGen, cfg, ready: !!gen.periodKey && !!gen.label.trim() };
+  return { gen, setGen, made, cfg, ready: !!gen.periodKey && !!gen.label.trim() };
 }
 
 /**

@@ -1064,7 +1064,8 @@ OpenMasjidStudents/
 │       │   │                    SettingsUI — the pieces every Settings section is built from,
 │       │   │                    Jump — arriving from a link, FromMasjid — yours or the masjid's, …)
 │       │   ├── lib/  (trpc, i18n, motion, money, dates, phone, csv, xlsx, base, cn, prefs, appearance,
-│       │   │        changelog, cursorFx, paymentMethod, months, age, password, registerSW, adminPath)
+│       │   │        changelog, cursorFx, paymentMethod, months, age, password, registerSW, adminPath,
+│       │   │        embed — the admin pages inside the OpenMasjidOS dashboard, §15)
 │       │   └── styles/  (tokens.css + app.css + glass.css ported from OpenMasjidOS; shell.css, admin.css,
 │       │                  family.css ours; console.css + console-pages.css the staff look, §15;
 │       │                  paintCost.test.ts guards §15's paint-cost block)
@@ -1999,6 +2000,13 @@ decoration**.
 > annotated, because a design rule nobody can check against the code is how the next person picks the
 > wrong colour on purpose.
 
+> **The admin pages also run inside the OpenMasjidOS dashboard's page** (0.54.0, `lib/embed.ts`): a frame on the
+> LAN, with OpenMasjidOS's top bar in place of ours. It counts only when the address says so AND our own server
+> names that same dashboard. Three rules follow. **A form holding something typed and not saved calls `useUnsaved`**,
+> or the dashboard leaves it without asking. A link for another device or a printed page goes through `shareable`,
+> `printable` or `directOrigin`, because the frame's own port lets only that admin in. And nothing may open another
+> site in the frame itself. Finance, parents and the direct address never see any of this.
+
 > **Light mode is the one exception** (0.54.0): its primary is `#0369A1` with white ink, one step darker than
 > the platform's port, because the platform's blue is too pale for link and label text on a light panel.
 > `styles/inkContrast.test.ts` holds it. The accents an admin picks still use the platform's values.
@@ -2392,6 +2400,7 @@ must point at the same commit lineage. Commit messages per house style (`chore: 
   | the calendar or the roster tree | `structure/*`, `schools/index.ts` |
   | a screen that stutters, jitters or scrolls badly | `styles/shell.css`'s paint-cost block (§15) — count the `backdrop-filter` surfaces first, then `lib/money.ts` |
   | a link into the app (`?go=`, `&open=`), or what one may open | `lib/adminPath.ts` for the lists and who may, `components/Jump.tsx` for the opening. **A link shows; it never saves, sends or charges** (`docs/JUMP_LINKS.md`) |
+  | the app inside the OpenMasjidOS dashboard: what it is told, and a warning about unsaved changes | `lib/embed.ts` |
   | what the search in the staff top bar finds | `lib/search.ts`. It lists pages, and who may see one is `lib/adminPath.ts`'s `arrivalFor`, the links' own rule |
   | the school's name, logo or contact showing the wrong thing | `settings/masjidProfile.ts` (yours, or the masjid's), read through `settings/index.ts` |
   | which student fields exist, who may see one, whether it is the CHILD's or the HOUSEHOLD's, or what an office switched off | `people/fields.ts` (§5's medical wall, §9) |

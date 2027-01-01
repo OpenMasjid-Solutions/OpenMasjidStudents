@@ -52,6 +52,7 @@
   },
   "common": {
     "save": "Save",
+    "leaveUnsaved": "You have changes here that aren’t saved. Leave without saving them?",
     "back": "Back",
     "loading": "Loading…",
     "close": "Close",

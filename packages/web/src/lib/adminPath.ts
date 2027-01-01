@@ -80,6 +80,12 @@ export function placeFor(path: string): Place {
   return look(OLD_PATHS, name) ?? look(GO, name) ?? DASHBOARD;
 }
 
+/** The address of a page, for the dashboard we are framed in. `placeFor` reads it back. */
+export function pathOf({ section, view }: Pick<Place, 'section' | 'view'>): string {
+  const name = Object.keys(GO).find((k) => GO[k]!.section === section && (GO[k]!.view ?? '') === (view ?? ''));
+  return !name || name === 'dashboard' ? '/' : `/${name}`;
+}
+
 function goTo(name: string): Place {
   const known = look(GO, tidy(name));
   if (known) return known;

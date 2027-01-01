@@ -15,7 +15,7 @@ import { trpc } from '../lib/trpc';
 import { monthLabel } from '../lib/months';
 import { formatMoney, parseCents, parseSignedCents } from '../lib/money';
 import { formatDate, type DateFormat } from '../lib/dates';
-import { withBase } from '../lib/base';
+import { printable, useUnsaved } from '../lib/embed';
 import { useWindows } from './Windows';
 import { InvoiceGenFields, PeriodMonthSelect, useInvoiceGen } from './InvoiceGenFields';
 import { FamilyDetail } from '../routes/admin/FamilyDetail';
@@ -48,7 +48,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
 
   // The month and the label template, seeded from the server's saved wording — shared with the Billing
   // tab's whole-school form so the two cannot drift apart (components/InvoiceGenFields).
-  const { gen, setGen, ready: genReady } = useInvoiceGen();
+  const { gen, setGen, made, ready: genReady } = useInvoiceGen();
   // Start on the child the window was opened for. Nothing re-syncs this afterwards on purpose: once
   // the office has picked a different sibling, moving it back under them would be the bug.
   const [payment, setPayment] = useState<{ studentId: string; amount: string; channel: ManualChannel; occurredAt: string; memo: string }>({ studentId: focusStudentId ?? '', amount: '', channel: 'cash', occurredAt: '', memo: '' });
@@ -94,6 +94,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
     await utils.billing.standingGet.invalidate({ studentId: standingFor });
   }
   const [chargeErr, setChargeErr] = useState<string | null>(null);
+  useUnsaved(!!(payment.amount || payment.memo), override && { ...override, id: override.feeId }, !!(charge.chargeItemId || charge.label || charge.amount || charge.note));
   const money = (c: number) => formatMoney(c, currency);
   /** How this masjid writes dates (0.47.0). `settings.display` — admin AND finance, unlike
    *  `settings.get`, and this screen is finance's. */
@@ -125,7 +126,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
     // A label typed here is NOT saved as the madrasah's default (the server only remembers the
     // whole-school run's) — this form is usually a catch-up for one family, and their wording should not
     // become everybody's.
-    setGen((g) => ({ ...g, dueDate: '' }));
+    made();
     await refresh();
   }
   async function doPay(e: FormEvent) {
@@ -223,7 +224,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => open({ title: t('billing.familyRecord'), wide: true, dedupeKey: `family:${familyId}`, icon: <Users size={15} />, node: <FamilyDetail familyId={familyId} /> })}>
             <Users size={14} /> {t('billing.familyRecord')}
           </button>
-          <a className="btn btn--ghost btn--sm" href={withBase(`/statements/family/${familyId}`)} target="_blank" rel="noopener noreferrer"><Printer size={14} /> {t('billing.printStatement')}</a>
+          <a className="btn btn--ghost btn--sm" href={printable(`/statements/family/${familyId}`)} target="_blank" rel="noopener noreferrer"><Printer size={14} /> {t('billing.printStatement')}</a>
         </div>
         {bal && (
           <div className="bal-big" style={{ color: bal.owedCents > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
@@ -609,7 +610,7 @@ export function FamilyBilling({ familyId, currency, focusStudentId }: { familyId
                         {/* The bill as a document a family can be handed — one child, one period,
                             line by line, on the masjid's letterhead. Opens in a tab so the browser's
                             own Print dialog gives a real preview and a save-as-PDF. */}
-                        <a className="btn btn--ghost btn--sm" href={withBase(`/invoices/${i.id}`)} target="_blank" rel="noopener noreferrer" title={t('billing.printInvoiceHint')}>
+                        <a className="btn btn--ghost btn--sm" href={printable(`/invoices/${i.id}`)} target="_blank" rel="noopener noreferrer" title={t('billing.printInvoiceHint')}>
                           <Printer size={14} /> {t('billing.printInvoice')}
                         </a>
                         {i.status !== 'void' && i.paidCents === 0 && <button type="button" className="btn btn--ghost btn--sm is-danger" onClick={async () => { if (!window.confirm(t('billing.confirmVoidInvoice', { label: i.label, amount: money(i.totalCents) }))) return; await voidInv.mutateAsync({ id: i.id }); await refresh(); }}>{t('billing.voidInvoice')}</button>}

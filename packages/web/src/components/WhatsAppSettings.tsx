@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { RefreshCw, Send } from 'lucide-react';
 import { OsText } from './OsLink';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { AlertChoices, NumberBox, SaveNote, SwitchRow, Warn, useSave } from './SettingsUI';
 import { StudentPicker } from './StudentPicker';
 
@@ -78,6 +79,7 @@ export function WhatsAppSettings() {
   // App-wide default plus a short list the office can pick from per person. Held as a draft so typing
   // "+4" mid-edit doesn't fail validation on every keystroke.
   const [newCountry, setNewCountry] = useState('');
+  useUnsaved(newCountry);
   const countryOk = /^\+\d{1,3}$/.test(newCountry.trim());
 
   async function addCountry() {
@@ -422,6 +424,7 @@ function MessageWording() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const dirty = Object.keys(draft).length > 0;
+  useUnsaved(dirty);
 
   if (!q.data) return null;
   const d = q.data;
@@ -643,6 +646,7 @@ function EmailRequest() {
   const q = trpc.whatsapp.emailRequestPreview.useQuery();
   const send = trpc.whatsapp.emailRequestSend.useMutation();
   const [draft, setDraft] = useState<string | null>(null);
+  useUnsaved(draft !== null);
   const [open, setOpen] = useState(false);
   const saver = useSave();
 

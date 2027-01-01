@@ -28,6 +28,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
 import { Share, Plus, X, Download, Smartphone } from 'lucide-react';
+import { inAnyFrame } from '../lib/embed';
 
 /** The event Chrome fires; not in TypeScript's DOM lib, so the two members we use are declared here. */
 interface InstallPromptEvent extends Event {
@@ -80,7 +81,7 @@ function isIos(): boolean {
 
 /** Everything that has to be true before a parent or a volunteer is interrupted. */
 function shouldOffer(): boolean {
-  if (isInstalled() || !isMobile()) return false;
+  if (isInstalled() || !isMobile() || inAnyFrame()) return false;
   if (readStore(NEVER_KEY) === '1') return false;
   const until = Number(readStore(SNOOZE_KEY) ?? 0);
   return !(Number.isFinite(until) && until > Date.now());

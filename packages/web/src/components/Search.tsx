@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as KeyPress, typ
 import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, FileText, Search as Glass, X } from 'lucide-react';
 import type { RouterOutputs } from '../lib/trpc';
-import { matching, opensSearch, osPages, osSearchUrl, pagesFor, type Findable } from '../lib/search';
+import { matching, opensSearch, osPages, osSearchUrl, pagesFor, typingIn, type Findable } from '../lib/search';
 import { AppIcon } from './AppIcon';
 import { appUrl } from './OsLink';
 
@@ -26,8 +26,7 @@ export function Search(props: Props) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && !!e.target.closest('input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable]');
-      if (e.defaultPrevented || !opensSearch(e, typing)) return;
+      if (e.defaultPrevented || !opensSearch(e, typingIn(e.target))) return;
       e.preventDefault();
       setOpen((o) => !o);
     };

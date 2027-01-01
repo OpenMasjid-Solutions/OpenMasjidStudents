@@ -10,6 +10,7 @@ import { cn } from '../../lib/cn';
 import { formatUsPhone, telHref } from '../../lib/phone';
 import { formatMoney } from '../../lib/money';
 import { trpc, type RouterOutputs } from '../../lib/trpc';
+import { useUnsaved } from '../../lib/embed';
 import { useSaveStripeAccount } from '../../lib/stripeAccount';
 import { OsText, openAppUrl, useDashboardUrl } from '../../components/OsLink';
 import { ago, deviceTimeZone } from '../../lib/dates';
@@ -18,6 +19,7 @@ import { AlertChoices, NumberBox, SaveNote, SwitchRow, Warn, useSave } from '../
 import { WhatsAppLimits, WhatsAppSettings } from '../../components/WhatsAppSettings';
 import { StudentFieldsSettings } from '../../components/StudentFieldsSettings';
 import { SubTabs } from '../../components/SubTabs';
+import { useReport } from '../../components/Jump';
 import { Staff } from './Staff';
 import { AdmissionsAdvanced, AdmissionsSettings } from '../../components/AdmissionsSettings';
 
@@ -50,6 +52,7 @@ export function Settings({ start = 'details' }: { start?: string }) {
   const [tab, setTab] = useState<Record<string, string>>({ [current.id]: start });
   const paneOf = (s: typeof current) => tab[s.id] ?? s.panes[0]!.id;
   const shown = paneOf(current);
+  useReport('settings', shown);
   /** A tab stays mounted once opened, so half-written wording survives a look at another one. */
   const [opened, setOpened] = useState<string[]>([shown]);
   const pane = useRef<HTMLDivElement>(null);
@@ -142,6 +145,7 @@ function SchoolName() {
   const { t } = useTranslation();
   const { data, save, apply } = useAppSettings();
   const [draft, setDraft] = useState<{ schoolName?: string; currency?: string } | null>(null); // only what was changed
+  useUnsaved(!!draft);
   if (!data) return <p className="muted">{t('common.loading')}</p>;
   const eff = { schoolName: data.schoolName, currency: data.currency, ...draft };
   const suggested = data.masjid?.currency;
@@ -254,6 +258,7 @@ function Contact() {
   const { data, save, apply } = useAppSettings();
   type Details = NonNullable<typeof data>['contact'];
   const [draft, setDraft] = useState<Partial<Details> | null>(null); // only the boxes that were changed
+  useUnsaved(!!draft);
   if (!data) return null;
   const eff = { ...data.contact, ...draft };
   const box = (key: keyof Details, label: string, max: number, extra?: { type?: string; placeholder?: string; hint?: string; flex?: string }) => (
@@ -316,6 +321,7 @@ function DatesAndColor() {
   const { data, save, apply } = useAppSettings();
   /** Saved with a button, not as you go: a color picker fires on every pixel of a drag. */
   const [color, setColor] = useState<string | null>(null);
+  useUnsaved(color !== null);
   if (!data) return null;
   const accent = color ?? data.accentColor;
   const masjidZone = data.masjid?.timeZone;
@@ -407,6 +413,7 @@ function WordingEditor<K extends string>({ name, title, lead, tagsHint, data, on
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Partial<Record<K, string>>>({});
   const dirty = Object.keys(draft).length > 0;
+  useUnsaved(dirty);
 
   const persist = (input: Parameters<typeof onSave>[0]) =>
     save.run(async () => {
@@ -750,6 +757,7 @@ function AlertsPane() {
   const save = useSave();
   const add = useSave();
   const [fresh, setFresh] = useState({ email: '', label: '' });
+  useUnsaved(fresh);
   if (!data) return <p className="muted">{t('common.loading')}</p>;
   type Recipient = RouterOutputs['settings']['alertsGet']['recipients'][number];
   const reload = () => utils.settings.alertsGet.invalidate();
@@ -889,6 +897,7 @@ function StripeAccount() {
   const saveAccount = useSaveStripeAccount();
   const save = useSave();
   const [picked, setPicked] = useState<string | null>(null);
+  useUnsaved(picked !== null && picked !== (q.data?.chosenId ?? ''));
   if (!q.data) return <p className="muted">{t('common.loading')}</p>;
   const { accounts, ready } = q.data;
   const chosen = picked ?? q.data.chosenId ?? '';

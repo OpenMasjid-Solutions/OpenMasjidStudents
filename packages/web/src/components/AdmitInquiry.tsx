@@ -23,6 +23,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GraduationCap, Users } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { formatMoney } from '../lib/money';
 import { cn } from '../lib/cn';
 
@@ -49,6 +50,7 @@ export function AdmitInquiry({
   const [classId, setClassId] = useState('');
   const [waive, setWaive] = useState(false);
   const [err, setErr] = useState('');
+  useUnsaved(!!q.data && !q.data.alreadyAdmitted && (familyId !== null || !!feePlanId || !!classId || waive));
 
   if (!q.data) return <p className="muted" style={{ fontSize: '0.9rem' }}>{t('common.loading')}</p>;
   const { inquiry, hints, alreadyAdmitted, feePlans, enrollmentFee, currency } = q.data;

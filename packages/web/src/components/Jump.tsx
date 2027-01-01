@@ -10,7 +10,9 @@ import { TRPCClientError } from '@trpc/client';
 import { IdCard, Inbox, Users } from 'lucide-react';
 import { trpc } from '../lib/trpc';
 import { entryPath, withBase } from '../lib/base';
-import { arrivalFor, type FormKind, type Place } from '../lib/adminPath';
+import { arrivalFor, pathOf, type FormKind, type Place } from '../lib/adminPath';
+import { report } from '../lib/embed';
+import type { Section } from './Rail';
 import { useWindows } from './Windows';
 import { StudentRecord } from './StudentRecord';
 import { InquiryDetail } from './InquiryDetail';
@@ -27,11 +29,19 @@ export function useArrival(role: 'admin' | 'finance', lan: boolean) {
   }, []);
   /** Goes to a page as a link to it would. `visit` is for its key: a page reads its place once, when it opens. */
   const [visit, setVisit] = useState(0);
-  const find = (go: string) => {
-    setPlace(arrivalFor(role, '', `?go=${go}`));
+  const goTo = (path: string, search: string) => {
+    setPlace(arrivalFor(role, path, search));
     setVisit((v) => v + 1);
   };
-  return { place, setPlace, find, visit };
+  const find = (go: string) => goTo('', `?go=${go}`);
+  return { place, setPlace, find, goTo, visit };
+}
+
+/** Tells the dashboard we are framed in which page this is. `again` is for a page it asked for by another name. */
+export function useReport(section: Section | null, view?: string, again?: number) {
+  useEffect(() => {
+    if (section) report(pathOf({ section, view }));
+  }, [section, view, again]);
 }
 
 /** Runs `show` once when the link asked for this form. `ready` holds it until what the form needs is loaded. */

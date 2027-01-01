@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 OpenMasjid-Solutions
 import { describe, it, expect } from 'vitest';
-import { arrivalFor, placeFor } from './adminPath';
+import { arrivalFor, pathOf, placeFor } from './adminPath';
 import { entryPath } from './base';
 
 const admin = (search: string, path = '/') => arrivalFor('admin', path, search);
@@ -20,6 +20,15 @@ describe('placeFor', () => {
 
   it('falls back to the Dashboard, including for names every object has', () => {
     for (const p of ['/', '', '/nope', '/constructor']) expect(placeFor(p)).toEqual({ section: 'dashboard' });
+  });
+});
+
+describe('pathOf', () => {
+  it('is an address that opens the same page again', () => {
+    for (const p of ['/', '/students', '/admissions', '/admissions/readmission', '/classes/year', '/billing', '/billing/plans', '/settings/school', '/settings/students', '/settings/team'])
+      expect(pathOf(placeFor(p)), p).toBe(p);
+    expect(pathOf(placeFor('/structure'))).toBe('/classes/structure');
+    expect(pathOf({ section: 'settings', view: 'nope' })).toBe('/');
   });
 });
 

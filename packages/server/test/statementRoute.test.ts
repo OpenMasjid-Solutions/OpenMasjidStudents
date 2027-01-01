@@ -216,3 +216,24 @@ describe('GET /statements/family/:id — escaping [OMS-011]', () => {
     expect(res.body).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 });
+
+describe('the address in the QR code, opened from inside the OpenMasjidOS dashboard', () => {
+  /** What the dashboard's frame sends: its own port, which lets only that admin in, and HTTPS on the masjid's network. */
+  const framed = (query: string) =>
+    http.inject({
+      method: 'GET',
+      url: `/statements/family/${household()}${query}`,
+      headers: { cookie: cookieFor('admin'), host: '10.0.0.5:8449', 'x-forwarded-host': '10.0.0.5:8449', 'x-forwarded-proto': 'https', 'x-forwarded-for': '192.168.1.20' },
+    });
+
+  it('is the app’s own, and the frame is not taken for the internet', async () => {
+    const res = await framed(`?at=${encodeURIComponent('https://10.0.0.5:8446')}`);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('https://10.0.0.5:8446/family/register');
+    expect(res.body).not.toContain(':8449');
+  });
+
+  it.each(['https://evil.test', 'https://10.0.0.5.evil.test', 'javascript:alert(1)', 'https://10.0.0.5:8446/x', 'https://u@10.0.0.5:8446', ''])('is never another site’s: %s', async (at) => {
+    expect((await framed(`?at=${encodeURIComponent(at)}`)).body).toContain('https://10.0.0.5:8449/family/register');
+  });
+});

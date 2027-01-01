@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { Wallet, Users2, Pencil, CalendarClock, ArrowRight } from 'lucide-react';
 import { fadeRise } from '../../lib/motion';
 import { trpc } from '../../lib/trpc';
+import { useUnsaved } from '../../lib/embed';
 import { monthLabel } from '../../lib/months';
 import type { Place } from '../../lib/adminPath';
 import { useOpenForm } from '../../components/Jump';
@@ -95,11 +96,12 @@ export function Billing({ canManagePlans, place }: { canManagePlans: boolean; pl
   const [plan, setPlan] = useState({ name: '', amount: '', cadence: 'monthly' });
   // The month + label template, and the fields that render them, are shared with the family window's
   // own Generate form (components/InvoiceGenFields) — one form, two places, no drift.
-  const { gen, setGen, ready: genReady } = useInvoiceGen();
+  const { gen, setGen, made, ready: genReady } = useInvoiceGen();
   const [genMsg, setGenMsg] = useState<string | null>(null);
   const [reconcileMsg, setReconcileMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [item, setItem] = useState({ name: '', amount: '' });
   const [itemEdit, setItemEdit] = useState<{ id: string; name: string; amount: string } | null>(null);
+  useUnsaved(!!(payment.amount || payment.memo), plan, item, itemEdit);
   const [chargeErr, setChargeErr] = useState<string | null>(null);
   const [autoMsg, setAutoMsg] = useState<string | null>(null);
   const [planMsg, setPlanMsg] = useState<string | null>(null);
@@ -216,7 +218,7 @@ export function Billing({ canManagePlans, place }: { canManagePlans: boolean; pl
     const r = await genPeriod.mutateAsync({ periodKey: gen.periodKey, labelTemplate: gen.label.trim(), dueDate: gen.dueDate || undefined });
     setGenMsg(r.created ? t('billing.generatedN', { count: r.created }) : t('billing.generatedNone'));
     await utils.billing.invoiceLabelConfig.invalidate();
-    setGen({ ...gen, dueDate: '' });
+    made();
   }
 
   function openFamily(id: string, name: string) {

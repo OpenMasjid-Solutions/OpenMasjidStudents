@@ -32,6 +32,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Send, Users } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 
 type Scope = 'all' | 'course' | 'class' | 'students';
 
@@ -56,6 +57,7 @@ export function OnboardingSend({ studentIds, familyLabel }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  useUnsaved(!single && !result && picked.size > 0);
 
   const tree = trpc.structure.courseTree.useQuery(undefined, { enabled: !single });
   const roster = trpc.structure.studentsByClass.useQuery({}, { enabled: !single });

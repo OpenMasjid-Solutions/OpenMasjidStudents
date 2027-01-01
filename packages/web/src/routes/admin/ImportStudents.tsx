@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Download } from 'lucide-react';
 import { trpc } from '../../lib/trpc';
-import { withBase } from '../../lib/base';
+import { printable, useUnsaved } from '../../lib/embed';
 import { autoMatchColumns, toCsv, downloadCsv } from '../../lib/csv';
 import { downloadXlsx, toXlsx } from '../../lib/xlsxWrite';
 import { parseSpreadsheet, XlsxError } from '../../lib/xlsx';
@@ -85,6 +85,7 @@ function ImportFees({ studentIds, onDone }: { studentIds: string[]; onDone: () =
   const rows = needle ? all.filter((r) => r.fullName.toLowerCase().includes(needle)) : all;
   const planById = new Map((plans.data ?? []).map((p) => [p.id, p]));
   const unsaved = Object.keys(draft).length;
+  useUnsaved(unsaved > 0);
   /** Anything touched at all — a saved change or one still pending. The way out says "Next" rather than
    *  "Skip" once that is true: an office that has just edited three fees has not skipped this step. */
   const touched = unsaved > 0 || Object.keys(saved).length > 0;
@@ -308,6 +309,7 @@ export function ImportStudents() {
   /** Where each unrecognized relationship goes, keyed by the lowercased label the file used. */
   const [placements, setPlacements] = useState<Record<string, Placement>>({});
   const [parseError, setParseError] = useState('');
+  useUnsaved(step === 'map' || step === 'contacts' || step === 'preview');
 
   /** Turn the parsed grid into the row objects the server validates. */
   const rows = useMemo(() => {
@@ -729,7 +731,7 @@ export function ImportStudents() {
                 two children to a row (people/idSheet.ts). It lists the whole active roster rather than
                 only this import's rows, which is both the more useful sheet and the reason it does not
                 need 36 ids in a URL. */}
-            <a className="btn btn--ghost btn--sm no-print" href={withBase(`/sheets/ids/${schoolId || 'all'}`)} target="_blank" rel="noopener noreferrer">
+            <a className="btn btn--ghost btn--sm no-print" href={printable(`/sheets/ids/${schoolId || 'all'}`)} target="_blank" rel="noopener noreferrer">
               {t('import.printIdSheet')}
             </a>
           </div>

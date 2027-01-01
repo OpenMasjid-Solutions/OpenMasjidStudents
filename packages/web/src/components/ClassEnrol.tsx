@@ -18,6 +18,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UserPlus, Check } from 'lucide-react';
 import { trpc } from '../lib/trpc';
+import { useUnsaved } from '../lib/embed';
 import { ageFromDob } from '../lib/age';
 import { cn } from '../lib/cn';
 
@@ -33,6 +34,7 @@ export function ClassEnrol({ classId, classLabel }: { classId: string; classLabe
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<string | null>(null);
+  useUnsaved(picked.size > 0);
 
   const rows = list.data ?? [];
   const alreadyIn = useMemo(() => rows.filter((r) => r.classId === classId), [rows, classId]);

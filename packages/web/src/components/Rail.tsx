@@ -16,7 +16,7 @@ export interface RailItem {
   icon: LucideIcon;
   /** i18n key for the label. */
   labelKey: string;
-  /** Set apart at the end of the rail. On a phone it is in the top bar's "More" menu instead. */
+  /** Set apart at the end of the rail. On a phone it is in the top bar's "More" menu instead, while there is one. */
   more?: true;
 }
 
